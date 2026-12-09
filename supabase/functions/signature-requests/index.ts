@@ -10,6 +10,7 @@ import { isFunctionKeyCall } from "../_shared/auth.ts";
 import { resolveRequestedBy } from "./requested-by.ts";
 import { resolveDocxVariables, variableLabel, type CustomDef } from "../_shared/docx-variables.ts";
 const SIGNING_V2_PILOT_FLAG = "signing.suvsign_v2_pilot";
+import { contactNameParts } from "./contact-name.ts";
 import {
   canonicalJson, CrmPerson, DEFAULT_V2_BASE, fillFrozenContent, findUnresolvedPlaceholders, friendlyTemplateError, loadV2Credentials,
   mapOperationStatus, sha256Hex, buildMultiDocument, resolveTemplateSignatories, buildDealCustom, SIGNING_V2_FLAG, suvsignFetch,
@@ -325,9 +326,7 @@ Deno.serve(async (req) => {
           .eq("id", opp.contact_id).maybeSingle();
         if (!contact) return fail("contact_not_found", "Contato não encontrado", 404);
         const v = (s: unknown) => (typeof s === "string" ? s : s == null ? "" : String(s)).trim();
-        const parts = v(contact.full_name).split(/\s+/).filter(Boolean);
-        const firstName = v(contact.first_name) || parts[0] || "";
-        const lastName = v(contact.last_name) || (parts.length > 1 ? parts.slice(1).join(" ") : "");
+        const { firstName, lastName } = contactNameParts(contact);
         const missing: string[] = [];
         const req = (label: string, val: unknown) => { if (!v(val)) missing.push(label); };
         // Modelos em Word exigem só as variáveis que o próprio Word usa (checadas abaixo).
