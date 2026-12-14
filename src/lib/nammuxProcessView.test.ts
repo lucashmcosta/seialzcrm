@@ -33,6 +33,9 @@ describe("rótulos", () => {
   it("fase vira português e desconhecida passa como veio", () => {
     expect(faseLabel("PRE_JUDICIAL")).toBe("Pré-judicial");
     expect(faseLabel("judicial")).toBe("Judicial");
+    expect(faseLabel("CONHECIMENTO")).toBe("Conhecimento");
+    expect(faseLabel("LIQUIDACAO")).toBe("Liquidação");
+    expect(faseLabel("EXECUCAO")).toBe("Execução");
     expect(faseLabel("OUTRA")).toBe("OUTRA");
     expect(faseLabel(null)).toBeNull();
   });
@@ -40,6 +43,7 @@ describe("rótulos", () => {
   it("onde está junta fase, etapa e situação sem repetir", () => {
     expect(ondeEsta("JUDICIAL", "Conhecimento", "Ativo")).toBe("Judicial · Conhecimento · Ativo");
     expect(ondeEsta("JUDICIAL", "Judicial", "Ativo")).toBe("Judicial · Ativo");
+    expect(ondeEsta("CONHECIMENTO", "Audiência", "Designada")).toBe("Conhecimento · Audiência · Designada");
     expect(ondeEsta(null, null, null)).toBe("Sem informação");
   });
 
