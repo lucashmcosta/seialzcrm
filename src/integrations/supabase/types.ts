@@ -11250,6 +11250,7 @@ export type Database = {
         Row: {
           area_id: string | null
           area_name: string | null
+          closed_at: string | null
           cnj: string | null
           created_at: string
           distributed_at: string | null
@@ -11263,10 +11264,13 @@ export type Database = {
           last_synced_at: string
           opportunity_id: string
           organization_id: string
+          outcome_code: string | null
+          outcome_name: string | null
           phase: string | null
           process_title: string | null
           responsible_name: string | null
           responsible_user_id: string | null
+          situation: string
           source_updated_at: string | null
           stage_id: string | null
           stage_name: string | null
@@ -11283,6 +11287,7 @@ export type Database = {
         Insert: {
           area_id?: string | null
           area_name?: string | null
+          closed_at?: string | null
           cnj?: string | null
           created_at?: string
           distributed_at?: string | null
@@ -11296,10 +11301,13 @@ export type Database = {
           last_synced_at?: string
           opportunity_id: string
           organization_id: string
+          outcome_code?: string | null
+          outcome_name?: string | null
           phase?: string | null
           process_title?: string | null
           responsible_name?: string | null
           responsible_user_id?: string | null
+          situation?: string
           source_updated_at?: string | null
           stage_id?: string | null
           stage_name?: string | null
@@ -11315,6 +11323,7 @@ export type Database = {
         Update: {
           area_id?: string | null
           area_name?: string | null
+          closed_at?: string | null
           cnj?: string | null
           created_at?: string
           distributed_at?: string | null
@@ -11328,10 +11337,13 @@ export type Database = {
           last_synced_at?: string
           opportunity_id?: string
           organization_id?: string
+          outcome_code?: string | null
+          outcome_name?: string | null
           phase?: string | null
           process_title?: string | null
           responsible_name?: string | null
           responsible_user_id?: string | null
+          situation?: string
           source_updated_at?: string | null
           stage_id?: string | null
           stage_name?: string | null

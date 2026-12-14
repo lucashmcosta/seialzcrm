@@ -14,6 +14,7 @@ import {
   nammuxProcessBlock,
   nammuxSupportContext,
   type NammuxProcessRow,
+  outcomeLabel,
 } from "./nammux-process-context.ts";
 
 const PROCESSO: NammuxProcessRow = {
@@ -290,4 +291,87 @@ Deno.test("tribunal em outro fuso: hora local com a de Brasília ao lado", () =>
     agendaWhen("2026-12-10T13:00:00Z", false, "Nao/Existe"),
     "quinta-feira, 10/12/2026 às 10:00 (horário de Brasília)",
   );
+});
+
+// ---------- Situação e desfecho (retrato com os campos novos) ----------
+
+const ENCERRADO: NammuxProcessRow = {
+  ...PROCESSO,
+  situation: "ENCERRADO",
+  outcome_code: "ACORDO_CUMPRIDO",
+  outcome_name: "Acordo cumprido",
+  closed_at: "2026-12-10",
+};
+
+Deno.test("processo ativo com os campos novos: texto de antes", () => {
+  const ativo = { ...PROCESSO, situation: "ATIVO", outcome_code: null, outcome_name: null, closed_at: null };
+  assertEquals(nammuxProcessBlock([ativo]), BLOCO_ORIGINAL);
+});
+
+Deno.test("processo encerrado: data, desfecho e aviso de que terminou", () => {
+  const texto = nammuxProcessBlock([ENCERRADO]);
+  assertStringIncludes(
+    texto,
+    "número 0000000-00.2026.5.02.0001 · processo encerrado em 10/12/2026 · desfecho: Acordo cumprido · etapa: Instrução",
+  );
+  assertStringIncludes(texto, "Processo encerrado já terminou");
+  // Só o encerrado leva a marca; o ativo ao lado sai como sempre.
+  const dois = nammuxProcessBlock([PROCESSO, ENCERRADO]);
+  assertEquals(dois.split("processo encerrado em").length, 2);
+});
+
+Deno.test("encerrado sem nome nem data: rótulo do código e sem data", () => {
+  const texto = nammuxProcessBlock([{ ...ENCERRADO, outcome_name: null, outcome_code: "EXTINTO_SEM_MERITO", closed_at: null }]);
+  assertStringIncludes(texto, "· processo encerrado · desfecho: Extinto sem resolução de mérito ·");
+  const semNada = nammuxProcessBlock([{ ...ENCERRADO, outcome_name: null, outcome_code: null, closed_at: null }]);
+  assertStringIncludes(semNada, "· processo encerrado · etapa:");
+});
+
+Deno.test("rótulo do desfecho: nome do Nammux, reserva pelo código, código desconhecido como veio", () => {
+  assertEquals(outcomeLabel({ outcome_code: "NAO_AJUIZADO", outcome_name: "  " }), "Não ajuizado");
+  assertEquals(outcomeLabel({ outcome_code: "ARQUIVADO_AUSENCIA", outcome_name: null }), "Arquivado por ausência");
+  assertEquals(outcomeLabel({ outcome_code: "OUTRO", outcome_name: "Acordo extrajudicial" }), "Acordo extrajudicial");
+  assertEquals(outcomeLabel({ outcome_code: "NOVO_CODIGO", outcome_name: null }), "NOVO_CODIGO");
+  assertEquals(outcomeLabel({ outcome_code: null, outcome_name: null }), null);
+});
+
+Deno.test("contexto lê situação e desfecho do retrato", async () => {
+  const colunas: string[] = [];
+  const db = {
+    from(table: string) {
+      const rows = table === "opportunities" ? [{ id: "opp-1" }] : [{ ...ENCERRADO, opportunity_id: "opp-1" }];
+      const builder: Record<string, unknown> = {};
+      for (const m of ["eq", "in", "is", "gte", "order"]) builder[m] = () => builder;
+      builder.select = (c: string) => { if (table === "nammux_process_snapshots") colunas.push(c); return builder; };
+      builder.limit = () => Promise.resolve({ data: rows, error: null });
+      return builder;
+    },
+  };
+  const texto = await nammuxSupportContext(db, "org", "c", () => Promise.resolve(false));
+  assertStringIncludes(colunas[0], "situation, outcome_code, outcome_name, closed_at");
+  assertStringIncludes(texto, "processo encerrado em 10/12/2026 · desfecho: Acordo cumprido");
+});
+
+Deno.test("banco sem a migração nova: lê sem as colunas e o texto é o de antes", async () => {
+  const colunas: string[] = [];
+  const db = {
+    from(table: string) {
+      const builder: Record<string, unknown> = {};
+      let cols = "";
+      for (const m of ["eq", "in", "is", "gte", "order"]) builder[m] = () => builder;
+      builder.select = (c: string) => { cols = c; if (table === "nammux_process_snapshots") colunas.push(c); return builder; };
+      builder.limit = () => {
+        if (table === "opportunities") return Promise.resolve({ data: [{ id: "opp-1" }], error: null });
+        if (cols.includes("situation")) {
+          return Promise.resolve({ data: null, error: { code: "42703", message: "column does not exist" } });
+        }
+        return Promise.resolve({ data: [{ ...PROCESSO, opportunity_id: "opp-1" }], error: null });
+      };
+      return builder;
+    },
+  };
+  const texto = await nammuxSupportContext(db, "org", "c", () => Promise.resolve(false));
+  assertEquals(colunas.length, 2);
+  assertEquals(colunas[1].includes("situation"), false);
+  assertEquals(texto, BLOCO_ORIGINAL);
 });

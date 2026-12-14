@@ -32,3 +32,45 @@ Deno.test("sem retrato gravado ou sem data, nada é ignorado", async () => {
   // Linha antiga sem o id do processo: mantém o comportamento de sempre.
   assertEquals(retratoDesatualizado({ source_updated_at: "2026-11-10T12:00:00Z" }, { sourceUpdatedAt: "2026-09-01T12:00:00Z", externalProcessId: "p" }), true);
 });
+
+Deno.test("retrato antigo, sem situação nem desfecho, não mexe nessas colunas", async () => {
+  const { situacaoDoRetrato } = await import("./logic.ts");
+  assertEquals(situacaoDoRetrato({ id: "p", status_name: "Ativo", phase: "CONHECIMENTO" }), {});
+});
+Deno.test("retrato de processo encerrado traz situação, desfecho e data", async () => {
+  const { situacaoDoRetrato } = await import("./logic.ts");
+  assertEquals(
+    situacaoDoRetrato({
+      id: "p",
+      situation: "ENCERRADO",
+      outcome_code: "ACORDO_CUMPRIDO",
+      outcome_name: " Acordo cumprido ",
+      closed_at: "2026-12-10",
+    }),
+    { situation: "ENCERRADO", outcome_code: "ACORDO_CUMPRIDO", outcome_name: "Acordo cumprido", closed_at: "2026-12-10" },
+  );
+});
+Deno.test("retrato de processo ativo com os campos novos zera o desfecho", async () => {
+  const { situacaoDoRetrato } = await import("./logic.ts");
+  assertEquals(
+    situacaoDoRetrato({ situation: "ATIVO", outcome_code: null, outcome_name: null, closed_at: null }),
+    { situation: "ATIVO", outcome_code: null, outcome_name: null, closed_at: null },
+  );
+});
+Deno.test("valor fora do esperado não derruba a gravação", async () => {
+  const { situacaoDoRetrato } = await import("./logic.ts");
+  assertEquals(situacaoDoRetrato({ situation: "ARQUIVADO" }).situation, "ATIVO");
+  assertEquals(situacaoDoRetrato({ situation: "encerrado" }).situation, "ENCERRADO");
+  assertEquals(situacaoDoRetrato({ situation: "ENCERRADO", closed_at: "2026-02-30" }).closed_at, null);
+  assertEquals(situacaoDoRetrato({ situation: "ENCERRADO", closed_at: "2026-13-45" }).closed_at, null);
+  assertEquals(situacaoDoRetrato({ situation: "ENCERRADO", closed_at: "lixo" }).closed_at, null);
+  assertEquals(situacaoDoRetrato({ situation: "ENCERRADO", closed_at: "2026-12-10T15:00:00Z" }).closed_at, "2026-12-10");
+  assertEquals(situacaoDoRetrato({ situation: "ENCERRADO", outcome_name: "  " }).outcome_name, null);
+});
+Deno.test("coluna que o banco ainda não tem é reconhecida pelos dois códigos", async () => {
+  const { colunaInexistente } = await import("./logic.ts");
+  assertEquals(colunaInexistente({ code: "42703" }), true);
+  assertEquals(colunaInexistente({ code: "PGRST204" }), true);
+  assertEquals(colunaInexistente({ code: "23505" }), false);
+  assertEquals(colunaInexistente(null), false);
+});

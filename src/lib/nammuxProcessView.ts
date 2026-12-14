@@ -187,3 +187,44 @@ export function dataSimples(value: string | null | undefined): string | null {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString("pt-BR");
 }
+
+// Rótulo de reserva do desfecho, para quando o retrato traz o código sem o nome.
+const DESFECHOS: Record<string, string> = {
+  ACORDO_CUMPRIDO: "Acordo cumprido",
+  CONDENACAO_PAGA: "Condenação paga",
+  IMPROCEDENTE: "Improcedente",
+  ARQUIVADO_AUSENCIA: "Arquivado por ausência",
+  DESISTENCIA: "Desistência",
+  EXTINTO_SEM_MERITO: "Extinto sem resolução de mérito",
+  EXECUCAO_FRUSTRADA: "Execução frustrada",
+  NAO_AJUIZADO: "Não ajuizado",
+  OUTRO: "Outro",
+};
+
+export function desfechoLabel(
+  outcomeCode: string | null | undefined,
+  outcomeName: string | null | undefined,
+): string | null {
+  const nome = outcomeName?.trim();
+  if (nome) return nome;
+  const codigo = outcomeCode?.trim().toUpperCase();
+  return codigo ? DESFECHOS[codigo] ?? codigo : null;
+}
+
+/**
+ * Encerramento do processo para a tela: "Encerrado · Acordo cumprido" e a data.
+ * Ativo, ou retrato antigo sem a situação, devolve null (a tela não muda).
+ */
+export function encerramento(snapshot: {
+  situation?: string | null;
+  outcome_code?: string | null;
+  outcome_name?: string | null;
+  closed_at?: string | null;
+}): { titulo: string; data: string | null } | null {
+  if (snapshot.situation !== "ENCERRADO") return null;
+  const desfecho = desfechoLabel(snapshot.outcome_code, snapshot.outcome_name);
+  return {
+    titulo: desfecho ? `Encerrado · ${desfecho}` : "Encerrado",
+    data: dataSimples(snapshot.closed_at),
+  };
+}
