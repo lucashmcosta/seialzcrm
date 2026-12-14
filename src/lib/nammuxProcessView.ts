@@ -27,9 +27,14 @@ export type MovimentacaoRow = {
 
 const FUSO_PADRAO = "America/Sao_Paulo";
 
+// Fases do processo no Nammux. CONHECIMENTO e LIQUIDACAO substituem JUDICIAL
+// (que continua aqui para os retratos antigos); fase nova sem rótulo passa
+// como veio.
 const FASES: Record<string, string> = {
   PRE_JUDICIAL: "Pré-judicial",
   JUDICIAL: "Judicial",
+  CONHECIMENTO: "Conhecimento",
+  LIQUIDACAO: "Liquidação",
   EXECUCAO: "Execução",
 };
 
