@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   type CompromissoRow,
   dataSimples,
+  desfechoLabel,
+  encerramento,
   faltam,
   faseLabel,
   horaEmOutroFuso,
@@ -149,5 +151,38 @@ describe("link e data simples", () => {
   it("data sem hora não volta um dia", () => {
     expect(dataSimples("2026-05-21")).toBe("21/05/2026");
     expect(dataSimples(null)).toBeNull();
+  });
+});
+
+describe("encerramento", () => {
+  it("ativo ou retrato antigo sem situação: nada muda", () => {
+    expect(encerramento({})).toBeNull();
+    expect(encerramento({ situation: "ATIVO", outcome_code: null, outcome_name: null, closed_at: null })).toBeNull();
+  });
+
+  it("encerrado: desfecho do Nammux e data dd/mm/aaaa", () => {
+    expect(
+      encerramento({
+        situation: "ENCERRADO",
+        outcome_code: "ACORDO_CUMPRIDO",
+        outcome_name: "Acordo cumprido",
+        closed_at: "2026-12-10",
+      }),
+    ).toEqual({ titulo: "Encerrado · Acordo cumprido", data: "10/12/2026" });
+  });
+
+  it("sem nome do desfecho, usa o rótulo do código; sem nada, só Encerrado", () => {
+    expect(encerramento({ situation: "ENCERRADO", outcome_code: "EXTINTO_SEM_MERITO", outcome_name: "" })).toEqual({
+      titulo: "Encerrado · Extinto sem resolução de mérito",
+      data: null,
+    });
+    expect(encerramento({ situation: "ENCERRADO" })).toEqual({ titulo: "Encerrado", data: null });
+  });
+
+  it("rótulos de reserva", () => {
+    expect(desfechoLabel("NAO_AJUIZADO", null)).toBe("Não ajuizado");
+    expect(desfechoLabel("ARQUIVADO_AUSENCIA", "  ")).toBe("Arquivado por ausência");
+    expect(desfechoLabel("CODIGO_NOVO", null)).toBe("CODIGO_NOVO");
+    expect(desfechoLabel(null, null)).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import {
   CaretDown,
   CheckCircle,
   Clock,
+  FlagCheckered,
   ListBullets,
   MapPin,
   VideoCamera,
@@ -22,6 +23,7 @@ import {
   type CompromissoRow,
   type MovimentacaoRow,
   dataSimples,
+  encerramento,
   faltam,
   horaEmOutroFuso,
   linkSeguro,
@@ -49,6 +51,11 @@ type Snapshot = {
   area_name: string | null;
   responsible_name: string | null;
   distributed_at: string | null;
+  // Retrato antigo (antes da migração do Nammux) não traz: conta como ATIVO.
+  situation?: "ATIVO" | "ENCERRADO" | null;
+  outcome_code?: string | null;
+  outcome_name?: string | null;
+  closed_at?: string | null;
   external_url: string | null;
   sync_status: "pending" | "synced" | "conflict" | "error";
   last_event_id: string | null;
@@ -175,6 +182,7 @@ export function NammuxOpportunityTab({
   const isPreJudicialCancelled =
     snapshot?.phase === "PRE_JUDICIAL" && snapshot.status_code === "CANCELADO";
   const proximos = useMemo(() => proximosCompromissos(compromissos, new Date()), [compromissos]);
+  const fim = snapshot ? encerramento(snapshot) : null;
 
   const syncNow = async () => {
     setSyncing(true);
@@ -283,6 +291,14 @@ export function NammuxOpportunityTab({
                   </Button>
                 )}
               </div>
+
+              {fim && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-primary/40 bg-primary/5 px-4 py-3">
+                  <FlagCheckered className="h-5 w-5 shrink-0 text-primary" />
+                  <p className="font-semibold">{fim.titulo}</p>
+                  {fim.data && <p className="text-sm text-muted-foreground">em {fim.data}</p>}
+                </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Número do processo" value={snapshot.cnj || "Ainda não distribuído"} mono={!!snapshot.cnj} />

@@ -15,6 +15,47 @@ export interface NammuxProcessRow {
   distributed_at: string | null;
   source_updated_at: string | null;
   last_synced_at: string | null;
+  // Vêm do retrato a partir da migração do Nammux; ausentes, o processo é ATIVO.
+  situation?: string | null;
+  outcome_code?: string | null;
+  outcome_name?: string | null;
+  closed_at?: string | null;
+}
+
+// Rótulo de reserva, para quando o retrato traz o código sem o nome.
+const OUTCOME_LABEL: Record<string, string> = {
+  ACORDO_CUMPRIDO: "Acordo cumprido",
+  CONDENACAO_PAGA: "Condenação paga",
+  IMPROCEDENTE: "Improcedente",
+  ARQUIVADO_AUSENCIA: "Arquivado por ausência",
+  DESISTENCIA: "Desistência",
+  EXTINTO_SEM_MERITO: "Extinto sem resolução de mérito",
+  EXECUCAO_FRUSTRADA: "Execução frustrada",
+  NAO_AJUIZADO: "Não ajuizado",
+  OUTRO: "Outro",
+};
+
+export function isClosed(r: Pick<NammuxProcessRow, "situation">): boolean {
+  return r.situation === "ENCERRADO";
+}
+
+/** Nome do desfecho: o que veio do Nammux ou, sem ele, o rótulo do código. */
+export function outcomeLabel(r: Pick<NammuxProcessRow, "outcome_code" | "outcome_name">): string | null {
+  const name = r.outcome_name?.trim();
+  if (name) return name;
+  const code = r.outcome_code?.trim().toUpperCase();
+  return code ? OUTCOME_LABEL[code] ?? code : null;
+}
+
+/** "processo encerrado em 10/12/2026 · desfecho: Acordo cumprido"; ativo devolve null. */
+function closedText(r: NammuxProcessRow): string | null {
+  if (!isClosed(r)) return null;
+  const when = day(r.closed_at ?? null);
+  const outcome = outcomeLabel(r);
+  return [
+    when ? `processo encerrado em ${when}` : "processo encerrado",
+    outcome ? `desfecho: ${outcome}` : null,
+  ].filter(Boolean).join(" · ");
 }
 
 export function day(iso: string | null): string | null {
@@ -53,6 +94,7 @@ export function nammuxProcessBlock(rows: NammuxProcessRow[], covered: NammuxCove
     const parts = [
       `${i + 1}. ${r.process_title || "Processo"}`,
       r.cnj ? `número ${r.cnj}` : "ainda sem número (não distribuído)",
+      closedText(r),
       r.stage_name ? `etapa: ${r.stage_name}` : null,
       r.status_name ? `situação: ${r.status_name}` : null,
       day(r.status_changed_at) ? `desde ${day(r.status_changed_at)}` : null,
@@ -62,10 +104,14 @@ export function nammuxProcessBlock(rows: NammuxProcessRow[], covered: NammuxCove
     ].filter(Boolean);
     return `- ${parts.join(" · ")}`;
   });
+  // Só com processo encerrado: sem ele, o texto é o de sempre.
+  const closedNote = rows.some(isClosed)
+    ? "\nProcesso encerrado já terminou: não fale dele como se ainda estivesse em andamento nem prometa novidade. Se o cliente quiser saber mais sobre o encerramento, passe para a equipe."
+    : "";
   return `
 ## PROCESSOS DO CLIENTE (sistema do escritório)
 ${lines.join("\n")}
-Use só estes dados para falar do processo. Se o cliente perguntar algo que não está aqui${uncoveredTopics(covered)}, não invente: diga o que você sabe e passe para a equipe.
+Use só estes dados para falar do processo. Se o cliente perguntar algo que não está aqui${uncoveredTopics(covered)}, não invente: diga o que você sabe e passe para a equipe.${closedNote}
 `;
 }
 
@@ -308,6 +354,11 @@ export async function loadNammuxMovements(supabase: any, organizationId: string,
 
 // ---------- Contexto completo do agente de atendimento ----------
 
+const SNAPSHOT_COLUMNS =
+  "opportunity_id, cnj, process_title, phase, stage_name, status_name, status_changed_at, responsible_name, distributed_at, source_updated_at, last_synced_at";
+const SNAPSHOT_SITUATION_COLUMNS = "situation, outcome_code, outcome_name, closed_at";
+const UNDEFINED_COLUMN = "42703";
+
 export const NAMMUX_AGENT_AGENDA_FLAG = "nammux_agent_agenda";
 export const NAMMUX_AGENT_FINANCE_FLAG = "nammux_agent_finance";
 export const NAMMUX_AGENT_MOVEMENTS_FLAG = "nammux_agent_movements";
@@ -338,12 +389,18 @@ export async function nammuxSupportContext(
   const opportunityIds = (opps ?? []).map((o: { id: string }) => o.id);
   if (!opportunityIds.length) return "";
 
-  const { data, error } = await supabase.from("nammux_process_snapshots")
-    .select("opportunity_id, cnj, process_title, phase, stage_name, status_name, status_changed_at, responsible_name, distributed_at, source_updated_at, last_synced_at")
-    .eq("organization_id", organizationId)
-    .in("opportunity_id", opportunityIds)
-    .order("source_updated_at", { ascending: false, nullsFirst: false })
-    .limit(5);
+  const readSnapshots = (columns: string) =>
+    supabase.from("nammux_process_snapshots")
+      .select(columns)
+      .eq("organization_id", organizationId)
+      .in("opportunity_id", opportunityIds)
+      .order("source_updated_at", { ascending: false, nullsFirst: false })
+      .limit(5);
+  let { data, error } = await readSnapshots(`${SNAPSHOT_COLUMNS}, ${SNAPSHOT_SITUATION_COLUMNS}`);
+  if (error?.code === UNDEFINED_COLUMN) {
+    // Banco ainda sem a migração da situação/desfecho: segue sem esses campos.
+    ({ data, error } = await readSnapshots(SNAPSHOT_COLUMNS));
+  }
   if (error) {
     console.warn("[nammux-process-context] não leu os processos", error.message);
     return "";

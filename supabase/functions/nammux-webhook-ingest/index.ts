@@ -5,7 +5,13 @@ import {
   camposAlterados,
   ErroCalculo,
 } from "../_shared/classificacao/certificar.ts";
-import { INBOUND_LOG_CONFLICT, notaCertificacao, retratoDesatualizado } from "./logic.ts";
+import {
+  colunaInexistente,
+  INBOUND_LOG_CONFLICT,
+  notaCertificacao,
+  retratoDesatualizado,
+  situacaoDoRetrato,
+} from "./logic.ts";
 import { isSupportedEvent, responseForApply, rpcForEvent } from "./handlers.ts";
 
 const corsHeaders = {
@@ -385,42 +391,46 @@ Deno.serve(async (req) => {
     .eq("opportunity_id", opportunityId)
     .maybeSingle();
   const stale = retratoDesatualizado(current, { sourceUpdatedAt, externalProcessId });
+  const situacao = situacaoDoRetrato(process);
 
   if (!stale) {
-    const { error: snapshotError } = await admin
-      .from("nammux_process_snapshots")
-      .upsert(
-        {
-          organization_id: organizationId,
-          opportunity_id: opportunityId,
-          external_process_id: externalProcessId,
-          external_contact_id: data.external_contact_id ?? null,
-          process_title: process.title ?? null,
-          cnj: process.cnj ?? null,
-          internal_number: process.internal_number ?? null,
-          phase: process.phase ?? null,
-          stage_id: process.stage_id ?? null,
-          stage_name: process.stage_name ?? null,
-          status_id: process.status_id ?? null,
-          status_code: process.status_code ?? null,
-          status_name: process.status_name ?? null,
-          status_changed_at: process.status_changed_at ?? null,
-          status_change_reason: process.status_change_reason ?? null,
-          status_changed_by_name: process.status_changed_by_name ?? null,
-          area_id: process.area_id ?? null,
-          area_name: process.area_name ?? null,
-          responsible_user_id: process.responsible_user_id ?? null,
-          responsible_name: process.responsible_name ?? null,
-          distributed_at: process.distributed_at ?? null,
-          external_url: process.url ?? null,
-          sync_status: "synced",
-          last_event_id: eventId,
-          last_error: null,
-          source_updated_at: sourceUpdatedAt,
-          last_synced_at: new Date().toISOString(),
-        },
-        { onConflict: "organization_id,opportunity_id" },
-      );
+    const snapshotRow = {
+      organization_id: organizationId,
+      opportunity_id: opportunityId,
+      external_process_id: externalProcessId,
+      external_contact_id: data.external_contact_id ?? null,
+      process_title: process.title ?? null,
+      cnj: process.cnj ?? null,
+      internal_number: process.internal_number ?? null,
+      phase: process.phase ?? null,
+      stage_id: process.stage_id ?? null,
+      stage_name: process.stage_name ?? null,
+      status_id: process.status_id ?? null,
+      status_code: process.status_code ?? null,
+      status_name: process.status_name ?? null,
+      status_changed_at: process.status_changed_at ?? null,
+      status_change_reason: process.status_change_reason ?? null,
+      status_changed_by_name: process.status_changed_by_name ?? null,
+      area_id: process.area_id ?? null,
+      area_name: process.area_name ?? null,
+      responsible_user_id: process.responsible_user_id ?? null,
+      responsible_name: process.responsible_name ?? null,
+      distributed_at: process.distributed_at ?? null,
+      external_url: process.url ?? null,
+      sync_status: "synced",
+      last_event_id: eventId,
+      last_error: null,
+      source_updated_at: sourceUpdatedAt,
+      last_synced_at: new Date().toISOString(),
+    };
+    const upsertSnapshot = (row: Record<string, unknown>) =>
+      admin.from("nammux_process_snapshots").upsert(row, { onConflict: "organization_id,opportunity_id" });
+    let { error: snapshotError } = await upsertSnapshot({ ...snapshotRow, ...situacao });
+    if (snapshotError && Object.keys(situacao).length && colunaInexistente(snapshotError)) {
+      // Banco ainda sem a migração da situação/desfecho: grava o resto do retrato.
+      console.warn("snapshot sem colunas de situação/desfecho; gravado sem elas");
+      ({ error: snapshotError } = await upsertSnapshot(snapshotRow));
+    }
     if (snapshotError) {
       console.error("snapshot upsert failed", snapshotError);
       return json(500, { error: "snapshot_upsert_failed" });
@@ -457,6 +467,8 @@ Deno.serve(async (req) => {
       status_code: process.status_code ?? null,
       status_name: process.status_name ?? null,
       status_change_reason: process.status_change_reason ?? null,
+      situation: situacao.situation ?? null,
+      outcome_code: situacao.outcome_code ?? null,
       ignored_as_stale: stale,
     },
     occurred_at: envelope.occurred_at ?? null,
