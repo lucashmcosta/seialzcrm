@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "13.0.5"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       _backup_ct_inbox_cleanup_2026_07: {
@@ -16507,6 +16532,36 @@ export type Database = {
           },
         ]
       }
+      task_due_notifications: {
+        Row: {
+          due_at: string
+          kind: string
+          notified_at: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          due_at: string
+          kind: string
+          notified_at?: string
+          task_id: string
+        }
+        Update: {
+          due_at?: string
+          kind?: string
+          notified_at?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_due_notifications_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           assigned_user_id: string
@@ -19651,6 +19706,10 @@ export type Database = {
         Args: { _org: string; _scope: string }
         Returns: number
       }
+      fn_notify_tasks_due_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       fn_outbox_dismiss_job: {
         Args: { p_job_id: string; p_reason: string }
         Returns: undefined
@@ -20443,6 +20502,35 @@ export type Database = {
       }
       normalize_identity_digits: { Args: { _value: string }; Returns: string }
       normalize_phone_br: { Args: { phone_input: string }; Returns: string }
+      notifications_center_list_v1: {
+        Args: { _limit?: number; _organization_id: string }
+        Returns: {
+          body: string | null
+          created_at: string | null
+          entity_id: string | null
+          entity_type: string | null
+          id: string
+          organization_id: string
+          read_at: string | null
+          title: string
+          type: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "notifications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      notifications_center_mark_all_read_v1: {
+        Args: { _organization_id: string }
+        Returns: number
+      }
+      notifications_center_unread_count_v1: {
+        Args: { _organization_id: string }
+        Returns: number
+      }
       oportunidade_desvincular_empresa_v1: {
         Args: { _id: string }
         Returns: boolean
@@ -21851,6 +21939,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       activity_type: [

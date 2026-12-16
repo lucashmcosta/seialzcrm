@@ -1662,3 +1662,21 @@ Object.assign(uiEnglish, {
   'O que aconteceu': 'What happened',
   'Corrigir motivo de perda': 'Correct loss reason',
 });
+
+// Central de notificações
+Object.assign(uiEnglish, {
+  'Notificações': 'Notifications',
+  'Avisos para você dos últimos {0} dias. Mensagens de conversa ficam no Comercial e no Atendimento.': 'Your notices from the last {0} days. Conversation messages stay in Sales and Support.',
+  'Marcar todas como lidas': 'Mark all as read',
+  'Não lidas ({0})': 'Unread ({0})',
+  'Não lidas': 'Unread',
+  'Nenhuma notificação não lida.': 'No unread notifications.',
+  'Nenhuma notificação.': 'No notifications.',
+  'Não lida': 'Unread',
+  'Mais opções': 'More options',
+  'Marcar como não lida': 'Mark as unread',
+  'Marcar como lida': 'Mark as read',
+  'Não foi possível atualizar a notificação': 'Could not update the notification',
+  'Não foi possível marcar como lidas': 'Could not mark as read',
+  'A tarefa não existe mais ou você não tem acesso a ela.': 'The task no longer exists or you do not have access to it.',
+});
