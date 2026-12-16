@@ -20,6 +20,7 @@ import {
   Headset,
   ChatsCircle,
   DeviceMobile,
+  Bell,
   BellRinging,
   CalendarCheck,
   CaretDoubleLeft,
@@ -38,7 +39,7 @@ import { useOrgLogoIcon } from '@/hooks/useOrgLogoIcon';
 import { usePermissions } from '@/hooks/usePermissions';
 import { areaAllowed } from '@/components/RequirePerm';
 import { useTranslation } from '@/lib/i18n';
-import { Notifications } from '@/components/Notifications';
+import { useNotificationUnreadCount } from '@/hooks/useNotificationCenter';
 import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { SidebarNavigationSimple } from '@/components/application/app-navigation/sidebar-navigation/sidebar-simple';
 import { FeaturedCardProgressBar } from '@/components/application/app-navigation/base-components/featured-cards';
@@ -70,6 +71,7 @@ export function Layout({ children }: LayoutProps) {
   // Conferência "o que o cliente ouviu x a agenda" (integração Nammux): só com a flag da organização.
   const hearingCheckEnabled = useNammuxHearingCheckFlag(organization?.id);
   const hearingCheckUrgent = useNammuxHearingCheckUrgentCount(organization?.id, hearingCheckEnabled);
+  const notificationsUnread = useNotificationUnreadCount(organization?.id);
   const { themePreset } = useTheme();
   // Menu lateral recolhido (só ícones) — preferência por navegador.
   const { data: orgLogoIcon, isPending: orgLogoIconPending } = useOrgLogoIcon(organization?.id);
@@ -134,7 +136,9 @@ export function Layout({ children }: LayoutProps) {
     });
 
     // System group
-    const sysItems: SeialzNavGroup['items'] = [];
+    const sysItems: SeialzNavGroup['items'] = [
+      { label: uiText('Notificações'), href: '/notifications', icon: Bell, badge: notificationsUnread || undefined },
+    ];
     if (permissions.canManageSettings) {
       sysItems.push({ label: t('nav.settings'), href: '/settings', icon: GearSix });
     }
@@ -226,7 +230,9 @@ export function Layout({ children }: LayoutProps) {
   navItems.splice(0, navItems.length, ...navItems.filter((i) => areaAllowed(permissions, i.href)));
 
   // Build footer items
-  const footerItems: NavItemType[] = [];
+  const footerItems: NavItemType[] = [
+    { label: uiText('Notificações'), href: '/notifications', icon: Bell, badge: notificationsUnread || undefined },
+  ];
 
   if (permissions.canManageSettings) {
     footerItems.push({ label: t('nav.settings'), href: '/settings', icon: GearSix });

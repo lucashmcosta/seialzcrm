@@ -11,6 +11,7 @@ Extraído das rotas registradas em `src/App.tsx` e das páginas em `src/pages/`.
 | Empresas | `/companies`, `/companies/new`, `/companies/:id`, `/companies/:id/edit` | `src/pages/companies/` |
 | Oportunidades | `/opportunities` (Kanban), `/opportunities/:id` | `src/pages/opportunities/` |
 | Tarefas | `/tasks` | `src/pages/tasks/TasksList.tsx` |
+| Notificações | `/notifications` — avisos do próprio usuário (tarefas, oportunidades, alertas), últimos 30 dias, sem mensagens de conversa | `src/pages/notifications/NotificationsPage.tsx` |
 | Mensagens (comercial / pré-venda) | `/messages` — ver [`channel-boundaries.md`](channel-boundaries.md) | `src/pages/` (MessagesList) |
 | Inbox (atendimento / pós-venda) | `/inbox` — feature-flag off, rollout em curso (specs em `docs/inbox-v2/`); ver [`channel-boundaries.md`](channel-boundaries.md) | `src/pages/inbox/InboxPage.tsx` |
 | Avisos ao cliente (integração Nammux) | `/inbox/avisos` — só com a flag `nammux_notices` da organização; aprovação de aviso automático e lista do que não saiu | `src/pages/inbox/NammuxNoticesPage.tsx` |

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { usePersistedFilters } from '@/hooks/usePersistedFilters';
 import { Layout } from '@/components/Layout';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,6 +23,7 @@ import { TasksKanban } from '@/components/tasks/TasksKanban';
 import { CompleteTaskDialog } from '@/components/tasks/CompleteTaskDialog';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { uiText } from '@/lib/ui-locale';
 
 interface Task {
   id: string;
@@ -49,6 +51,8 @@ export default function TasksList() {
   const { t } = useTranslation(locale as 'pt-BR' | 'en-US');
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedTaskId = searchParams.get('task');
   
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,6 +163,33 @@ export default function TasksList() {
     }
     setLoading(false);
   };
+
+  // Link direto (ex.: notificação): /tasks?task=<id> abre a tarefa e limpa o parâmetro.
+  useEffect(() => {
+    if (!organization || !linkedTaskId) return;
+    let cancelled = false;
+    void (async () => {
+      const { data } = await supabase
+        .from('tasks')
+        .select(`
+          *,
+          contacts(full_name),
+          opportunities(title),
+          assigned_user:users!tasks_assigned_user_id_fkey(full_name),
+          created_by_user:users!tasks_created_by_user_id_fkey(full_name)
+        `)
+        .eq('organization_id', organization.id)
+        .eq('id', linkedTaskId)
+        .is('deleted_at', null)
+        .maybeSingle();
+      if (cancelled) return;
+      setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('task'); return next; }, { replace: true });
+      if (data) openTask(data as Task);
+      else toast({ title: t('common.error'), description: uiText('A tarefa não existe mais ou você não tem acesso a ela.'), variant: 'destructive' });
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organization?.id, linkedTaskId]);
 
   const handleQuickComplete = async (taskId: string) => {
     // Quick-complete (from kanban "round" icon) — keep simple: marks as completed without notes
