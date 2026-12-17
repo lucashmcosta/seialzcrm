@@ -200,7 +200,7 @@ export function OpportunityDialog({ open, onOpenChange, opportunity, stages, onS
       onOpenChange(false);
     } catch (error) {
       console.error('Error saving opportunity:', error);
-      toast.error(mensagemErroStatus(error) ?? t('common.error'));
+      toast.error(mensagemErroStatus(error, opportunity?.id ? 'alterar' : 'criar') ?? t('common.error'));
     } finally {
       setSubmitting(false);
     }
