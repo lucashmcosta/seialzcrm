@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { lossErrorMessage } from '@/lib/lossReasons';
+import { uiText } from '@/lib/ui-locale';
 
 export type ClosePolicyMode = 'off' | 'monitor' | 'enforce';
 
@@ -61,9 +62,18 @@ export async function transitionOpportunityStage(input: {
   return data as unknown as OpportunityCloseEvaluation & { ok: boolean; status?: string };
 }
 
-/** Erro do banco ao mudar o status da oportunidade, em texto para a pessoa; null = usar a mensagem genérica. */
-export function mensagemErroStatus(error: unknown): string | null {
+/**
+ * Erro do banco ao criar ou alterar a oportunidade, em texto para a pessoa; null = usar a mensagem genérica.
+ * `acao` só muda o texto da recusa por permissão (RLS).
+ */
+export function mensagemErroStatus(error: unknown, acao: 'criar' | 'alterar' = 'alterar'): string | null {
   const msg = (error as { message?: string } | null)?.message ?? '';
+  // Recusa da RLS de oportunidades: o perfil não tem a permissão. Antes caía na mensagem dos motivos de perda.
+  if (msg.includes('row-level security')) {
+    return acao === 'criar'
+      ? uiText('Você não tem permissão para criar oportunidades. Fale com o administrador.')
+      : uiText('Você não tem permissão para alterar esta oportunidade. Fale com o administrador.');
+  }
   if (msg.includes('reopen_forbidden')) {
     return 'Só quem tem a permissão "Reabrir oportunidade ganha ou perdida" pode tirar uma venda de Ganho ou Perdido. Fale com o administrador.';
   }

@@ -1599,6 +1599,8 @@ Object.assign(uiEnglish, {
   'a etapa deixou de ser uma etapa aberta': 'the stage is no longer an open stage',
   'o detalhe está inativo': 'the detail is inactive',
   'Você não tem permissão para alterar os motivos de perda.': 'You do not have permission to change loss reasons.',
+  'Você não tem permissão para criar oportunidades. Fale com o administrador.': 'You do not have permission to create opportunities. Contact your administrator.',
+  'Você não tem permissão para alterar esta oportunidade. Fale com o administrador.': 'You do not have permission to change this opportunity. Contact your administrator.',
   'Escolha o motivo da perda.': 'Choose the loss reason.',
   'Escolha o detalhe da perda.': 'Choose the loss detail.',
   'Este detalhe exige uma descrição.': 'This detail requires a description.',
