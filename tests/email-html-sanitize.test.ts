@@ -124,3 +124,17 @@ Deno.test("auditoria da Fase 1: link de descadastro escondido é recusado", () =
   }
   assert(limparHtmlDoModelo('<a href="{{unsubscribe_url}}" style="font-size:0.75em;opacity:0.8">Sair</a>').ok);
 });
+
+Deno.test("reauditoria: marcador no endereço da fonte é recusado (injetaria CSS no envio)", () => {
+  for (const imp of ["url(https://fonts.googleapis.com/css?family={{custom.x}})", "url('https://fonts.googleapis.com/css?family={{custom.x}}')",
+    '"https://fonts.googleapis.com/css?family={{custom.x}}"', "url(https://fonts.googleapis.com/a}*{color:red})"]) {
+    recusa(`<style>@import ${imp};p{color:red}</style>`);
+  }
+});
+
+Deno.test("reauditoria: mais formas de esconder o descadastro; doctype com marcador", () => {
+  for (const st of ["opacity:0.0", "font-size:00", "height:0;overflow:hidden", "max-width:0"]) recusa(`<a href="{{unsubscribe_url}}" style="${st}">Sair</a>`);
+  // doctype com marcador vira o doctype simples (o envio não quebra; antes ele sumia e o e-mail era pulado)
+  const dt = limparHtmlDoModelo('<!doctype html public "{{contact.email}}"><p>x</p>');
+  assert(dt.ok && dt.html.startsWith("<!doctype html><p>") && !dt.html.includes("{{"));
+});

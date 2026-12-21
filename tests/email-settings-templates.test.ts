@@ -96,3 +96,8 @@ Deno.test("auditoria da Fase 1: entrada acima de 256 KB e caractere NUL são rec
   const nul = await ler(await saveTemplate(fakeAdmin().admin, ORG, null, { ...base, body: "a\u0000b" }, json));
   assertEquals(nul.status, 400);
 });
+
+Deno.test("reauditoria: a prévia também recusa entrada grande ou com NUL antes de limpar", async () => {
+  assertEquals((await ler(await previewTemplate(fakeAdmin().admin, ORG, { ...base, html: `<p>${"a".repeat(300 * 1024)}</p>` }, json))).status, 400);
+  assertEquals((await ler(await previewTemplate(fakeAdmin().admin, ORG, { ...base, body: "a\u0000b", html: "<p>x</p>" }, json))).status, 400);
+});

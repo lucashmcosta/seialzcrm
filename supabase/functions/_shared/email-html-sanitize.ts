@@ -43,7 +43,7 @@ const OPCOES = {
     "noembed", "noframes", "xmp", "plaintext"],
 };
 
-const DOCTYPE_SEGURO = /^<!doctype html(\s+public\s+"[^"<>]*"(\s+"[^"<>]*")?)?\s*>$/i;
+const DOCTYPE_SEGURO = /^<!doctype html(\s+public\s+"[^"<>{}]*"(\s+"[^"<>{}]*")?)?\s*>$/i;
 const MARCADOR = /\{\{\s*([a-z_]+(?:\.[a-z0-9_]+)+)\s*\}\}/i;
 const MARCADOR_INTEIRO = /^\{\{\s*[a-z_]+(?:\.[a-z0-9_]+)+\s*\}\}$/i;
 const UNSUB = /\{\{\s*unsubscribe_url\s*\}\}/i;
@@ -51,8 +51,9 @@ const UNSUB = /\{\{\s*unsubscribe_url\s*\}\}/i;
 const decodeAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
 
 // Fonte do Google no começo do <style>: padrão dos construtores (BEE, Unlayer, Stripo). É o único @import aceito,
-// e só antes de qualquer regra; o endereço não pode ter aspas, espaço, "<", ")" nem barra invertida.
-const IMPORT_FONTE = /^\s*(@import\s+(url\(\s*(['"]?)https:\/\/fonts\.googleapis\.com\/[^'"()\s<\\]*\3\s*\)|(['"])https:\/\/fonts\.googleapis\.com\/[^'"()\s<\\]*\4)\s*;\s*)+/i;
+// e só antes de qualquer regra; o endereço não pode ter aspas, espaço, "<", ")", "{", "}" nem barra invertida
+// (";" fica: o Google usa em "wght@400;700").
+const IMPORT_FONTE = /^\s*(@import\s+(url\(\s*(['"]?)https:\/\/fonts\.googleapis\.com\/[^'"()\s<\\{}]*\3\s*\)|(['"])https:\/\/fonts\.googleapis\.com\/[^'"()\s<\\{}]*\4)\s*;\s*)+/i;
 
 /** CSS de <style> ou de style="": só valida. Devolve os motivos de recusa. */
 function validarCss(cssOriginal: string, onde: string): string[] {
@@ -61,7 +62,8 @@ function validarCss(cssOriginal: string, onde: string): string[] {
   if (css.includes("\\")) erros.push(`${onde}: CSS com barra invertida (escape) não é aceito; troque o escape pelo próprio caractere (por exemplo, \\201C por “)`);
   if (css.includes("<")) erros.push(`${onde}: CSS com o caractere "<" não é aceito`);
   // Só a abertura: "}}" é normal em CSS (fim de uma regra dentro de @media).
-  if (/\{\s*\{/.test(css)) erros.push(`${onde}: marcadores não funcionam dentro do CSS (cor, fonte etc.)`);
+  // Sobre o CSS ORIGINAL (antes de tirar o @import da fonte): um marcador no endereço da fonte injetaria CSS no envio.
+  if (/\{\s*\{/.test(cssOriginal)) erros.push(`${onde}: marcadores não funcionam dentro do CSS (cor, fonte etc.)`);
   // Comentário vira espaço (CSS atual) e também nada (navegadores antigos juntam "exp/**/ression"): checa as duas.
   const c = css.replace(/\/\*[\s\S]*?\*\//g, " ").toLowerCase();
   const junto = css.replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase();
@@ -123,7 +125,7 @@ export function limparHtmlDoModelo(entrada: string): LimpezaResultado {
       if (!UNSUB.test(v)) continue;
       if (tag === "a" && nome === "href" && /^\s*\{\{\s*unsubscribe_url\s*\}\}\s*$/i.test(v)) {
         linksComUnsub++;
-        if (/display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|max-height\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])/i.test(attrs.style ?? "")) {
+        if (/display\s*:\s*none|visibility\s*:\s*hidden|(font-size|max-height|height|max-width|width|opacity)\s*:\s*0*(\.0+)?(?![\d.])/i.test(attrs.style ?? "")) {
           erros.push("O link para sair da lista não pode ficar escondido (display:none, visibility:hidden, tamanho ou opacidade zero).");
         }
       }

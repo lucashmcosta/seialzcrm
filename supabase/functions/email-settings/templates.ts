@@ -84,6 +84,9 @@ function contextoDeExemplo(orgName: string): CadenceVariableContext {
 export async function previewTemplate(admin: any, orgId: string, body: Record<string, any>, json: Json) {
   const c = camposBasicos({ ...body, name: body.name || "prévia" });
   if (!c.html) return json({ error: "html_required" }, 400);
+  // Tamanho e NUL barram antes de limpar, como no salvamento (os outros erros só aparecem como aviso na prévia).
+  const barrar = c.erros.filter((e) => e.includes("256 KB") || e.includes("NUL"));
+  if (barrar.length) return json({ error: "invalid_template", erros: barrar, avisos: [] }, 400);
   const r = await limpar(c.html);
   if ("falhou" in r) return json({ error: "sanitizer_unavailable" }, 503);
   if (!r.ok) return json({ ok: false, erros: r.erros, avisos: r.avisos });
