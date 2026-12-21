@@ -1,6 +1,6 @@
 // Integrações → E-mail (conexão: a org conecta a PRÓPRIA conta Resend, domínio, remetente, marca) e
 // Comunicação → Modelos de e-mail (modelos usados nas réguas). Só administrador.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PencilSimple, Plus, TrashSimple } from '@phosphor-icons/react';
@@ -82,7 +82,23 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const tokenOptions = useTokenOptions(orgId);
-  const htmlTokens = [...tokenOptions, { token: '{{unsubscribe_url}}', label: 'Link para sair da lista' }];
+  // O descadastro só vale como endereço inteiro de um link: insere o link pronto, não o marcador solto.
+  const htmlTokens = [...tokenOptions, { token: '<a href="{{unsubscribe_url}}">Não quero mais receber estes e-mails</a>', label: 'Link para sair da lista' }];
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const htmlRef = useRef<HTMLTextAreaElement>(null);
+  const previewSeq = useRef(0);
+  // Qualquer mudança que afete o e-mail derruba a prévia e os avisos (e descarta uma prévia ainda a caminho).
+  const invalidate = () => { previewSeq.current++; setPreview(null); setProblems({ erros: [], avisos: [] }); };
+  /** Insere no cursor (não no fim: no HTML, o fim é depois de </html>). */
+  const insertAt = (ref: React.RefObject<HTMLTextAreaElement>, set: (f: (v: string) => string) => void, tok: string) => {
+    const el = ref.current;
+    set((v) => {
+      const a = el?.selectionStart ?? v.length, b = el?.selectionEnd ?? v.length;
+      requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + tok.length, a + tok.length); });
+      return v.slice(0, a) + tok + v.slice(b);
+    });
+    invalidate();
+  };
   // Com HTML (ou removendo um HTML que existia), o modelo inteiro vai pela edge, que limpa e valida.
   const viaServidor = !!html.trim() || !!tpl?.html;
 
@@ -112,10 +128,12 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
 
   const doPreview = async () => {
     if (!html.trim()) return;
+    const seq = ++previewSeq.current;
     setPreviewing(true);
     const r = await callTemplate(orgId, 'preview_template', { name, subject, body, is_marketing: marketing, html });
     setPreviewing(false);
-    setProblems({ erros: r.ok ? [] : (r.erros?.length ? r.erros : [TPL_ERRORS[r.error ?? ''] ?? 'Não foi possível gerar a prévia.']), avisos: r.avisos ?? [] });
+    if (seq !== previewSeq.current) return; // o modelo mudou enquanto a prévia vinha: descarta
+    setProblems({ erros: r.erros?.length ? r.erros : r.ok ? [] : [TPL_ERRORS[r.error ?? ''] ?? 'Não foi possível gerar a prévia.'], avisos: r.avisos ?? [] });
     setPreview(r.ok && r.html ? r.html : null);
   };
 
@@ -125,47 +143,47 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
         <DialogHeader><DialogTitle>{tpl ? uiText('Editar modelo de e-mail') : uiText('Novo modelo de e-mail')}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1"><Label>{uiText('Nome (interno)')}</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <div className="space-y-1"><Label>{uiText('Assunto')}</Label><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></div>
+          <div className="space-y-1"><Label>{uiText('Assunto')}</Label><Input value={subject} onChange={(e) => { setSubject(e.target.value); invalidate(); }} /></div>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <Label>{uiText('Texto')}</Label>
-              <Select value="" onValueChange={(tok) => setBody((b) => `${b}${tok}`)}>
+              <Select value="" onValueChange={(tok) => insertAt(bodyRef, setBody, tok)}>
                 <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue placeholder={uiText('Inserir campo')} /></SelectTrigger>
                 <SelectContent>{tokenOptions.map((t) => <SelectItem key={t.token} value={t.token}>{uiText(t.label)}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <Textarea rows={showHtml ? 5 : 10} value={body} onChange={(e) => setBody(e.target.value)} placeholder={uiText('Escreva o e-mail. Uma linha em branco separa os parágrafos.')} />
+            <Textarea ref={bodyRef} rows={showHtml ? 5 : 10} value={body} onChange={(e) => { setBody(e.target.value); invalidate(); }} placeholder={uiText('Escreva o e-mail. Uma linha em branco separa os parágrafos.')} />
             <p className="text-xs text-muted-foreground">
               {showHtml ? uiText('Com HTML próprio, este texto é a versão em texto do e-mail (para quem não vê HTML) e o que aparece na linha do tempo. Mantenha parecido com o HTML.')
                 : uiText('Se algum campo estiver vazio na hora, o e-mail não sai.')}
             </p>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} />
+            <Checkbox checked={marketing} onCheckedChange={(v) => { setMarketing(v === true); invalidate(); }} />
             {uiText('É marketing (só para quem aceitou; vai com link para sair da lista)')}
           </label>
 
           <div className="rounded-lg border">
-            <button type="button" className="flex w-full items-center justify-between p-3 text-left text-sm font-medium" onClick={() => setShowHtml((v) => !v)}>
+            <button type="button" aria-expanded={showHtml} aria-controls="email-tpl-html" className="flex w-full items-center justify-between p-3 text-left text-sm font-medium" onClick={() => setShowHtml((v) => !v)}>
               <span>{uiText('HTML próprio (opcional)')}{html.trim() && <Badge variant="outline" className="ml-2 text-[10px]">{uiText('em uso')}</Badge>}</span>
               <span className="text-xs text-muted-foreground">{showHtml ? uiText('ocultar') : uiText('mostrar')}</span>
             </button>
             {showHtml && (
-              <div className="space-y-2 border-t p-3">
+              <div id="email-tpl-html" className="space-y-2 border-t p-3">
                 <p className="text-xs text-muted-foreground">
                   {uiText('Cole o HTML de um construtor de e-mail. Sem HTML, o e-mail sai no padrão da sua marca. Os campos funcionam no texto e nos links (nunca no CSS nem em imagens). Em marketing, use {{unsubscribe_url}} num link; se faltar, acrescentamos o rodapé com o link. Até 64 KB.')}
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Select value="" onValueChange={(tok) => setHtml((h) => `${h}${tok}`)}>
+                  <Select value="" onValueChange={(tok) => insertAt(htmlRef, setHtml, tok)}>
                     <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue placeholder={uiText('Inserir campo')} /></SelectTrigger>
                     <SelectContent>{htmlTokens.map((t) => <SelectItem key={t.token} value={t.token}>{uiText(t.label)}</SelectItem>)}</SelectContent>
                   </Select>
                   <div className="flex gap-2">
-                    {html.trim() && <Button size="sm" variant="ghost" onClick={() => { setHtml(''); setPreview(null); setProblems({ erros: [], avisos: [] }); }}>{uiText('Remover HTML')}</Button>}
-                    <Button size="sm" variant="outline" disabled={!html.trim() || previewing} onClick={doPreview}>{previewing ? uiText('Gerando...') : uiText('Pré-visualizar')}</Button>
+                    {html.trim() && <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setHtml(''); invalidate(); }}>{uiText('Remover HTML')}</Button>}
+                    <Button size="sm" variant="outline" disabled={!html.trim() || previewing || saving} onClick={doPreview}>{previewing ? uiText('Gerando...') : uiText('Pré-visualizar')}</Button>
                   </div>
                 </div>
-                <Textarea rows={8} value={html} onChange={(e) => { setHtml(e.target.value); setPreview(null); }} spellCheck={false}
+                <Textarea ref={htmlRef} aria-label={uiText('HTML do e-mail')} rows={8} value={html} onChange={(e) => { setHtml(e.target.value); invalidate(); }} spellCheck={false}
                   className="font-mono text-xs" placeholder={'<!doctype html>\n<html>...</html>'} />
                 {tpl?.html && !html.trim() && <p className="text-xs text-muted-foreground">{uiText('Ao salvar, o HTML é removido e o e-mail volta ao padrão da marca.')}</p>}
                 {preview && <EmailHtmlPreview html={preview} />}
@@ -174,14 +192,14 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
           </div>
           {(problems.erros.length > 0 || problems.avisos.length > 0) && (
             <div className="space-y-1 rounded-md bg-muted/50 p-3 text-xs">
-              {problems.erros.map((e) => <p key={e} className="text-destructive">{uiText(e)}</p>)}
-              {problems.avisos.map((a) => <p key={a} className="text-muted-foreground">{uiText(a)}</p>)}
+              {problems.erros.map((e, i) => <p key={`e${i}`} className="text-destructive">{uiText(e)}</p>)}
+              {problems.avisos.map((a, i) => <p key={`a${i}`} className="text-muted-foreground">{uiText(a)}</p>)}
             </div>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={onClose}>{uiText('Cancelar')}</Button>
-          <Button disabled={saving} onClick={save}>{saving ? uiText('Salvando...') : uiText('Salvar')}</Button>
+          <Button disabled={saving || previewing} onClick={save}>{saving ? uiText('Salvando...') : uiText('Salvar')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
