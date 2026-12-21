@@ -3,6 +3,7 @@
 // Com recebimento ligado, as respostas vão para o endereço de recebimento da org (contam como resposta).
 import type { CadenceVariableContext } from "./cadence-variables.ts";
 import { fillText, renderEmail, resendRequest } from "./email-resend.ts";
+import { type FilledHtml, fillHtml, finishCustomEmail } from "./email-html.ts";
 import { getResendAuth } from "./resend-auth.ts";
 
 export interface ContextRef { organization_id: string; contact_id: string; opportunity_id?: string | null; owner_user_id?: string | null }
@@ -36,15 +37,39 @@ export async function loadVariableContext(supabase: any, p: ContextRef): Promise
 export type SendResult = { ok: true; emailId: string; subject: string } | { ok: false; status: "failed" | "skipped"; reason: string };
 
 /** Preenche assunto e corpo. Devolve os marcadores vazios (o e-mail não deve sair incompleto). */
-export function fillEmail(subject: string, body: string, ctx: CadenceVariableContext) {
+export function fillEmail(subject: string, body: string, ctx: CadenceVariableContext, html?: string | null):
+  { subject: string; body: string; missing: string[]; html?: FilledHtml } {
   const s = fillText(subject, ctx);
   const b = fillText(body, ctx);
-  return { subject: s.text.slice(0, 300), body: b.text, missing: [...new Set([...s.missing, ...b.missing])] };
+  if (!html) return { subject: s.text.slice(0, 300), body: b.text, missing: [...new Set([...s.missing, ...b.missing])] };
+  // HTML próprio: os vazios dos três contam (assunto, texto, HTML).
+  const h = fillHtml(html, ctx);
+  return { subject: s.text.slice(0, 300), body: b.text, missing: [...new Set([...s.missing, ...b.missing, ...h.missing])], html: h };
+}
+
+/** Link de descadastro usado só nas prévias (a prévia abre isolada, sem navegar). */
+export const PREVIEW_UNSUBSCRIBE_URL = "https://exemplo.invalid/descadastro";
+
+/**
+ * Prévia do HTML próprio: a mesma montagem do envio (descadastro, bloco padrão, tamanho), com o rodapé da org e
+ * um link de descadastro de exemplo. Devolve também os avisos (links inválidos, tamanho).
+ */
+// deno-lint-ignore no-explicit-any
+export async function previewCustomHtml(supabase: any, orgId: string, filled: FilledHtml, body: string, isMarketing: boolean) {
+  const { data: settings } = await supabase.from("organization_email_settings").select("footer_text").eq("organization_id", orgId).maybeSingle();
+  const r = finishCustomEmail({ filled, body, branding: { footer_text: settings?.footer_text ?? null }, unsubscribeUrl: isMarketing ? PREVIEW_UNSUBSCRIBE_URL : null });
+  const warnings = [
+    ...(filled.badLinks.length ? [`link inválido depois de preencher: ${filled.badLinks.join(", ")}`] : []),
+    ...(r.tooLarge ? ["HTML grande demais depois de preenchido (limite de 90 KB)"] : []),
+  ];
+  return { html: r.html.split(filled.sentinel).join(""), warnings };
 }
 
 // deno-lint-ignore no-explicit-any
 export async function sendOrgEmail(supabase: any, p: ContextRef & {
   to_email: string; is_marketing: boolean; subject: string; body: string;
+  /** HTML próprio do modelo, já limpo no salvamento. Nulo = e-mail padrão (moldura da marca), como sempre foi. */
+  html?: string | null;
   template_id?: string | null; cadence_send_id?: string | null; tag: string; actor_user_id?: string | null;
 }): Promise<SendResult> {
   const [{ data: settings }, { data: org }] = await Promise.all([
@@ -56,8 +81,11 @@ export async function sendOrgEmail(supabase: any, p: ContextRef & {
   if (!apiKey) return { ok: false, status: "failed", reason: "sem acesso à conta Resend da organização (conecte de novo)" };
 
   const ctx = await loadVariableContext(supabase, p);
-  const filled = fillEmail(p.subject, p.body, ctx);
+  const filled = fillEmail(p.subject, p.body, ctx, p.html);
   if (filled.missing.length) return { ok: false, status: "skipped", reason: `variável sem valor: ${filled.missing.join(", ")}` };
+  if (filled.html?.badLinks.length) {
+    return { ok: false, status: "skipped", reason: `link inválido depois de preencher: ${filled.html.badLinks.join(", ")}`.slice(0, 300) };
+  }
 
   const { data: row, error: rowError } = await supabase.from("email_messages").insert({
     organization_id: p.organization_id, contact_id: p.contact_id, opportunity_id: p.opportunity_id ?? null,
@@ -67,7 +95,14 @@ export async function sendOrgEmail(supabase: any, p: ContextRef & {
   if (rowError) return { ok: false, status: "failed", reason: `registro: ${rowError.message}` };
 
   const unsubscribeUrl = p.is_marketing ? `${Deno.env.get("SUPABASE_URL")}/functions/v1/email-unsubscribe?t=${row.unsubscribe_token}` : null;
-  const { html, text } = renderEmail({ body: filled.body, branding: { ...settings, org_name: org?.name }, unsubscribeUrl });
+  const branding = { ...settings, org_name: org?.name };
+  const custom = filled.html ? finishCustomEmail({ filled: filled.html, body: filled.body, branding, unsubscribeUrl }) : null;
+  if (custom?.tooLarge) {
+    const reason = "HTML do modelo grande demais depois de preenchido (limite de 90 KB)";
+    await supabase.from("email_messages").update({ status: "failed", error: reason }).eq("id", row.id);
+    return { ok: false, status: "failed", reason };
+  }
+  const { html, text } = custom ?? renderEmail({ body: filled.body, branding, unsubscribeUrl });
   const fromName = String(settings.from_name || org?.name || "").replace(/[<>"]/g, "");
   // Recebimento ligado: respostas voltam para a Resend (Seialz registra e encaminha para a equipe).
   const replyTo = settings.inbound_enabled && settings.inbound_address ? settings.inbound_address : settings.reply_to;

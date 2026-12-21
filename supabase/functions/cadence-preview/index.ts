@@ -2,7 +2,7 @@
 // e se a condição do passo bateria agora. Não envia nada.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { resolveCadenceVariables } from "../_shared/cadence-variables.ts";
-import { fillEmail, loadVariableContext } from "../_shared/email-send-core.ts";
+import { fillEmail, loadVariableContext, previewCustomHtml } from "../_shared/email-send-core.ts";
 import { opportunityForCaller } from "../_shared/user-org-access.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -40,9 +40,14 @@ Deno.serve(async (req) => {
       const text = String(t?.body ?? "").replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, k: string) => values[k] ?? `[${k} vazio]`);
       out.push({ kind: st.kind, text, missing, condition_ok: conditionOk });
     } else if (st.kind === "email" && st.email_template_id) {
-      const { data: t } = await admin.from("email_templates").select("subject, body").eq("id", String(st.email_template_id)).eq("organization_id", orgId).maybeSingle();
-      const f = t ? fillEmail(t.subject, t.body, ctx) : { subject: "", body: "", missing: ["modelo removido"] };
-      out.push({ kind: st.kind, subject: f.subject, text: f.body, missing: f.missing, condition_ok: conditionOk });
+      const { data: t } = await admin.from("email_templates").select("subject, body, html, is_marketing").eq("id", String(st.email_template_id)).eq("organization_id", orgId).maybeSingle();
+      const f = t ? fillEmail(t.subject, t.body, ctx, t.html) : { subject: "", body: "", missing: ["modelo removido"] };
+      if (!f.html) {
+        out.push({ kind: st.kind, subject: f.subject, text: f.body, missing: f.missing, condition_ok: conditionOk });
+      } else {
+        const prev = await previewCustomHtml(admin, orgId, f.html, f.body, !!st.is_marketing || !!t?.is_marketing);
+        out.push({ kind: st.kind, subject: f.subject, text: f.body, html: prev.html, warnings: prev.warnings, missing: f.missing, condition_ok: conditionOk });
+      }
     } else if (st.kind === "task") {
       out.push({ kind: st.kind, text: String(st.task_title ?? ""), missing: [], condition_ok: conditionOk });
     } else {

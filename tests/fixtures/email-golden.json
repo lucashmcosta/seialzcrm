@@ -1,0 +1,880 @@
+{
+ "render|completo|simples|operacional": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá {{contact.first_name}}, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100</td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Olá {{contact.first_name}}, tudo bem?\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100"
+ },
+ "envio|completo|simples|operacional": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Equipe Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100</td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100",
+   "reply_to": "time@exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|completo|simples|marketing": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá {{contact.first_name}}, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100<br><br><a href=\"https://x/u?t=1&amp;a=2\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Olá {{contact.first_name}}, tudo bem?\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100\n\nPara não receber mais: https://x/u?t=1&a=2"
+ },
+ "envio|completo|simples|marketing": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Equipe Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100<br><br><a href=\"https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100\n\nPara não receber mais: https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1",
+   "reply_to": "time@exemplo.com.br",
+   "headers": {
+    "List-Unsubscribe": "<https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   },
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": true
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|completo|rico|operacional": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi {{contact.first_name}} &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100</td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Oi {{contact.first_name}} <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100"
+ },
+ "envio|completo|rico|operacional": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Equipe Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi Ana &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: Bruno, Empresa Exemplo — L-1</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100</td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100",
+   "reply_to": "time@exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|completo|rico|marketing": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi {{contact.first_name}} &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100<br><br><a href=\"https://x/u?t=1&amp;a=2\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Oi {{contact.first_name}} <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100\n\nPara não receber mais: https://x/u?t=1&a=2"
+ },
+ "envio|completo|rico|marketing": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Equipe Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi Ana &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: Bruno, Empresa Exemplo — L-1</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100<br><br><a href=\"https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100\n\nPara não receber mais: https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1",
+   "reply_to": "time@exemplo.com.br",
+   "headers": {
+    "List-Unsubscribe": "<https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   },
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": true
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|sem_logo|simples|operacional": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá {{contact.first_name}}, tudo bem?</p></td></tr>\n\n</table></td></tr></table></body></html>",
+  "text": "Olá {{contact.first_name}}, tudo bem?"
+ },
+ "envio|sem_logo|simples|operacional": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?",
+   "reply_to": "time@exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|sem_logo|simples|marketing": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá {{contact.first_name}}, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://x/u?t=1&amp;a=2\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Olá {{contact.first_name}}, tudo bem?\n\nPara não receber mais: https://x/u?t=1&a=2"
+ },
+ "envio|sem_logo|simples|marketing": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?\n\nPara não receber mais: https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1",
+   "reply_to": "time@exemplo.com.br",
+   "headers": {
+    "List-Unsubscribe": "<https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   },
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": true
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|sem_logo|rico|operacional": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi {{contact.first_name}} &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}</p></td></tr>\n\n</table></td></tr></table></body></html>",
+  "text": "Oi {{contact.first_name}} <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}"
+ },
+ "envio|sem_logo|rico|operacional": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi Ana &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: Bruno, Empresa Exemplo — L-1</p></td></tr>\n\n</table></td></tr></table></body></html>",
+   "text": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+   "reply_to": "time@exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|sem_logo|rico|marketing": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi {{contact.first_name}} &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://x/u?t=1&amp;a=2\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Oi {{contact.first_name}} <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}\n\nPara não receber mais: https://x/u?t=1&a=2"
+ },
+ "envio|sem_logo|rico|marketing": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi Ana &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: Bruno, Empresa Exemplo — L-1</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1\n\nPara não receber mais: https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1",
+   "reply_to": "time@exemplo.com.br",
+   "headers": {
+    "List-Unsubscribe": "<https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   },
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": true
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|vazio|simples|operacional": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá {{contact.first_name}}, tudo bem?</p></td></tr>\n\n</table></td></tr></table></body></html>",
+  "text": "Olá {{contact.first_name}}, tudo bem?"
+ },
+ "envio|vazio|simples|operacional": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?",
+   "reply_to": "time@exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|vazio|simples|marketing": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá {{contact.first_name}}, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://x/u?t=1&amp;a=2\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Olá {{contact.first_name}}, tudo bem?\n\nPara não receber mais: https://x/u?t=1&a=2"
+ },
+ "envio|vazio|simples|marketing": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?\n\nPara não receber mais: https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1",
+   "reply_to": "time@exemplo.com.br",
+   "headers": {
+    "List-Unsubscribe": "<https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   },
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": true
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|vazio|rico|operacional": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi {{contact.first_name}} &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}</p></td></tr>\n\n</table></td></tr></table></body></html>",
+  "text": "Oi {{contact.first_name}} <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}"
+ },
+ "envio|vazio|rico|operacional": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi Ana &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: Bruno, Empresa Exemplo — L-1</p></td></tr>\n\n</table></td></tr></table></body></html>",
+   "text": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+   "reply_to": "time@exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "render|vazio|rico|marketing": {
+  "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi {{contact.first_name}} &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://x/u?t=1&amp;a=2\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+  "text": "Oi {{contact.first_name}} <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: {{owner.first_name}}, {{org.name}} — {{custom.trilha}}\n\nPara não receber mais: https://x/u?t=1&a=2"
+ },
+ "envio|vazio|rico|marketing": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Empresa Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #111827\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><div style=\"font-size:18px;font-weight:600;color:#111827\">Empresa Exemplo</div></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Oi Ana &lt;b&gt;negrito&lt;/b&gt; &amp; &quot;aspas&quot;<br>linha 2</p><p style=\"margin:0 0 16px 0\">Veja <a href=\"https://exemplo.com/a?x=1&amp;y=2\" style=\"color:inherit\">https://exemplo.com/a?x=1&amp;y=2</a>. Fim.</p><p style=\"margin:0 0 16px 0\">Ass: Bruno, Empresa Exemplo — L-1</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\"><a href=\"https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1\" style=\"color:#6b7280\">Não quero mais receber estes e-mails</a></td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1\n\nPara não receber mais: https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1",
+   "reply_to": "time@exemplo.com.br",
+   "headers": {
+    "List-Unsubscribe": "<https://projeto-teste.supabase.co/functions/v1/email-unsubscribe?t=tok-1>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   },
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": true
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Oi Ana <b>negrito</b> & \"aspas\"\nlinha 2\n\nVeja https://exemplo.com/a?x=1&y=2. Fim.\n\n\nAss: Bruno, Empresa Exemplo — L-1",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ },
+ "envio|completo|simples|operacional|inbound": {
+  "resultado": {
+   "ok": true,
+   "emailId": "msg-1",
+   "subject": "Assunto para Ana"
+  },
+  "enviado": {
+   "from": "Equipe Exemplo <contato@exemplo.com.br>",
+   "to": [
+    "ana@exemplo.com.br"
+   ],
+   "subject": "Assunto para Ana",
+   "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5;padding:24px 12px\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:8px;border-top:4px solid #0f766e\">\n<tr><td style=\"padding:24px 28px 8px 28px\"><img src=\"https://cdn.exemplo.com.br/logo.png\" alt=\"Empresa Exemplo\" style=\"max-height:48px;max-width:200px;display:block\"></td></tr>\n<tr><td style=\"padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827\"><p style=\"margin:0 0 16px 0\">Olá Ana, tudo bem?</p></td></tr>\n<tr><td style=\"padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb\">Empresa Exemplo LTDA<br>Rua Fictícia, 100</td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Olá Ana, tudo bem?\n\nEmpresa Exemplo LTDA\nRua Fictícia, 100",
+   "reply_to": "respostas@in.exemplo.com.br",
+   "tags": [
+    {
+     "name": "seialz",
+     "value": "cadence"
+    }
+   ]
+  },
+  "log": [
+   {
+    "table": "email_messages",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "cadence_send_id": null,
+     "template_id": "tpl-1",
+     "to_email": "ana@exemplo.com.br",
+     "subject": "Assunto para Ana",
+     "is_marketing": false
+    }
+   },
+   {
+    "table": "email_messages",
+    "op": "update",
+    "payload": {
+     "status": "sent",
+     "provider_message_id": "re-1",
+     "sent_at": "<agora>"
+    }
+   },
+   {
+    "table": "activities",
+    "op": "insert",
+    "payload": {
+     "organization_id": "00000000-0000-0000-0000-00000000000a",
+     "contact_id": "00000000-0000-0000-0000-00000000000c",
+     "opportunity_id": "00000000-0000-0000-0000-00000000000e",
+     "activity_type": "message",
+     "title": "E-mail enviado: Assunto para Ana",
+     "body": "Olá Ana, tudo bem?",
+     "occurred_at": "<agora>",
+     "created_by_user_id": null
+    }
+   }
+  ]
+ }
+}
