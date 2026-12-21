@@ -125,7 +125,7 @@ export function limparHtmlDoModelo(entrada: string): LimpezaResultado {
       if (!UNSUB.test(v)) continue;
       if (tag === "a" && nome === "href" && /^\s*\{\{\s*unsubscribe_url\s*\}\}\s*$/i.test(v)) {
         linksComUnsub++;
-        if (/display\s*:\s*none|visibility\s*:\s*hidden|(font-size|max-height|height|max-width|width|opacity)\s*:\s*0*(\.0+)?(?![\d.])/i.test(attrs.style ?? "")) {
+        if (/display\s*:\s*none|visibility\s*:\s*hidden|(?:^|;)\s*(font-size|max-height|height|max-width|width|opacity)\s*:\s*(0+(\.0*)?|\.0+)(px|em|rem|pt|%)?\s*(!important)?\s*(;|$)/i.test(attrs.style ?? "")) {
           erros.push("O link para sair da lista não pode ficar escondido (display:none, visibility:hidden, tamanho ou opacidade zero).");
         }
       }

@@ -14,13 +14,26 @@ type Json = (body: unknown, status?: number) => Response;
 type Limpeza = { ok: true; html: string; avisos: string[] } | { ok: false; erros: string[]; avisos: string[] };
 
 async function limpar(html: string): Promise<Limpeza | { falhou: true }> {
+  let limparHtmlDoModelo: (h: string) => Limpeza;
   try {
-    const { limparHtmlDoModelo } = await import("../_shared/email-html-sanitize.ts");
-    return limparHtmlDoModelo(html);
+    ({ limparHtmlDoModelo } = await import("../_shared/email-html-sanitize.ts"));
   } catch (e) {
     console.error("[email-settings] limpeza indisponível", String(e));
     return { falhou: true };
   }
+  const r = limparHtmlDoModelo(html);
+  if (!r.ok) return r;
+  // Inline do CSS (a fonte e as cores do <style> passam a valer no Gmail). O resultado passa pela limpeza de novo:
+  // o que é salvo é sempre a saída validada. Se o inline falhar, salva sem ele (com aviso) em vez de recusar.
+  try {
+    const { inlineCss } = await import("../_shared/email-html-inline.ts");
+    const r2 = limparHtmlDoModelo(inlineCss(r.html));
+    if (r2.ok) return { ok: true, html: r2.html, avisos: r.avisos };
+    console.error("[email-settings] inline recusado na segunda limpeza", r2.erros.join(" | "));
+  } catch (e) {
+    console.error("[email-settings] inline indisponível", String(e));
+  }
+  return { ...r, avisos: [...r.avisos, "Não foi possível aplicar o CSS nos elementos; no Gmail, a fonte e as cores do <style> podem não aparecer."] };
 }
 
 /** Avisos que dependem do modelo (não só do HTML): descadastro, marcadores com prefixo desconhecido. */
