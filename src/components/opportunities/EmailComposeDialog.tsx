@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { uiText } from '@/lib/ui-locale';
+import { EmailHtmlPreview } from '@/components/email/EmailHtmlPreview';
 import { useTokenOptions } from '@/components/settings/cadences/useTokenOptions';
 
 const FREE = '__free__';
@@ -20,7 +21,7 @@ export function EmailComposeDialog({ organizationId, opportunityId, onClose, onS
   const [templateId, setTemplateId] = useState<string>(FREE);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
-  const [preview, setPreview] = useState<{ to: string | null; subject: string; body: string; warnings: string[] } | null>(null);
+  const [preview, setPreview] = useState<{ to: string | null; subject: string; body: string; html?: string; warnings: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const tokenOptions = useTokenOptions(organizationId);
 
@@ -95,7 +96,7 @@ export function EmailComposeDialog({ organizationId, opportunityId, onClose, onS
             <div className="space-y-1 rounded-md bg-muted/50 p-3 text-sm">
               <p className="text-xs text-muted-foreground">{uiText('Para')}: {preview.to ?? uiText('(sem e-mail)')}</p>
               <p className="font-medium">{preview.subject}</p>
-              <p className="whitespace-pre-wrap text-xs">{preview.body}</p>
+              {preview.html ? <EmailHtmlPreview html={preview.html} height={360} /> : <p className="whitespace-pre-wrap text-xs">{preview.body}</p>}
               {preview.warnings.map((w) => <p key={w} className="text-xs text-destructive">{uiText(w)}</p>)}
             </div>
           )}

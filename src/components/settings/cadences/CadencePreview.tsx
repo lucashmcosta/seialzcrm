@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { uiText } from '@/lib/ui-locale';
+import { EmailHtmlPreview } from '@/components/email/EmailHtmlPreview';
 
 export interface PreviewStep {
   kind: string; template_id?: string | null; template_variables?: Record<string, string>; email_template_id?: string | null;
   task_title?: string; condition?: Record<string, unknown> | null;
 }
-interface PreviewResult { kind: string; subject?: string; text: string; missing: string[]; condition_ok: boolean | null }
+interface PreviewResult { kind: string; subject?: string; text: string; html?: string; warnings?: string[]; missing: string[]; condition_ok: boolean | null }
 
 const KIND: Record<string, string> = { whatsapp_template: 'WhatsApp', email: 'E-mail', task: 'Tarefa' };
 
@@ -67,7 +68,8 @@ export function CadencePreview({ organizationId, steps }: { organizationId: stri
                 {r.missing.length > 0 && <Badge variant="destructive" className="text-[10px]">{uiText('vazio')}: {r.missing.join(', ')}</Badge>}
               </div>
               {r.subject && <p className="font-medium">{r.subject}</p>}
-              <p className="whitespace-pre-wrap">{r.text || '—'}</p>
+              {r.html ? <EmailHtmlPreview html={r.html} height={320} /> : <p className="whitespace-pre-wrap">{r.text || '—'}</p>}
+              {r.warnings?.map((w) => <p key={w} className="text-xs text-destructive">{uiText(w)}</p>)}
             </div>
           ))}
         </div>

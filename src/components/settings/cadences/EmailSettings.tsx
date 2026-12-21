@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { uiText } from '@/lib/ui-locale';
 import { useTokenOptions } from './useTokenOptions';
+import { EmailHtmlPreview } from '@/components/email/EmailHtmlPreview';
 
 interface Settings {
   status: string; auth_method: string | null; key_last4: string | null; webhook_id: string | null; domain_id: string | null; domain_name: string | null;
@@ -26,7 +27,7 @@ interface Settings {
   inbound_enabled?: boolean; inbound_address?: string | null;
 }
 interface Domain { id: string; name: string; status: string; open_tracking?: boolean | null; click_tracking?: boolean | null; tracking_subdomain?: string | null; records?: Array<{ record: string; name: string; type: string; value: string; status?: string; priority?: number }> }
-interface EmailTemplate { id: string; name: string; subject: string; body: string; is_marketing: boolean }
+interface EmailTemplate { id: string; name: string; subject: string; body: string; is_marketing: boolean; html: string | null }
 
 const ERRORS: Record<string, string> = {
   invalid_key_format: 'A chave da Resend começa com re_.',
@@ -56,16 +57,50 @@ async function call(orgId: string, action: string, extra: Record<string, unknown
 }
 const errText = (e: unknown) => uiText(ERRORS[(e as Error).message] ?? 'Não foi possível concluir.');
 
+/** Ações de modelo na edge (HTML próprio): devolve o corpo mesmo quando o servidor recusa (erros e avisos). */
+async function callTemplate(orgId: string, action: 'save_template' | 'preview_template', extra: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke('email-settings', { body: { organization_id: orgId, action, ...extra } });
+  if (!error) return data as { ok?: boolean; html?: string; subject?: string; erros?: string[]; avisos?: string[]; error?: string };
+  try { return { ok: false, ...(await (error as { context?: Response }).context?.json()) } as { ok: false; erros?: string[]; avisos?: string[]; error?: string }; }
+  catch { return { ok: false, error: 'erro' }; }
+}
+const TPL_ERRORS: Record<string, string> = {
+  sanitizer_unavailable: 'A verificação do HTML está indisponível agora. Tente de novo em instantes.',
+  template_not_found: 'Este modelo não existe mais.',
+  save_failed: 'Não foi possível salvar o modelo.',
+};
+
 function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: EmailTemplate | null; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(tpl?.name ?? '');
   const [subject, setSubject] = useState(tpl?.subject ?? '');
   const [body, setBody] = useState(tpl?.body ?? '');
   const [marketing, setMarketing] = useState(tpl?.is_marketing ?? false);
+  const [html, setHtml] = useState(tpl?.html ?? '');
+  const [showHtml, setShowHtml] = useState(!!tpl?.html);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [problems, setProblems] = useState<{ erros: string[]; avisos: string[] }>({ erros: [], avisos: [] });
   const [saving, setSaving] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const tokenOptions = useTokenOptions(orgId);
+  const htmlTokens = [...tokenOptions, { token: '{{unsubscribe_url}}', label: 'Link para sair da lista' }];
+  // Com HTML (ou removendo um HTML que existia), o modelo inteiro vai pela edge, que limpa e valida.
+  const viaServidor = !!html.trim() || !!tpl?.html;
+
   const save = async () => {
     if (!name.trim() || !subject.trim() || !body.trim()) { toast.error(uiText('Preencha nome, assunto e texto.')); return; }
     setSaving(true);
+    if (viaServidor) {
+      const r = await callTemplate(orgId, 'save_template', { template_id: tpl?.id ?? null, name, subject, body, is_marketing: marketing, html: html.trim() ? html : null });
+      setSaving(false);
+      if (!r.ok) {
+        setProblems({ erros: r.erros?.length ? r.erros : [TPL_ERRORS[r.error ?? ''] ?? 'Não foi possível salvar o modelo.'], avisos: r.avisos ?? [] });
+        toast.error(uiText('O modelo não foi salvo. Veja os motivos abaixo.'));
+        return;
+      }
+      (r.avisos ?? []).forEach((a) => toast.warning(uiText(a)));
+      onSaved();
+      return;
+    }
     const row = { organization_id: orgId, name: name.trim(), subject: subject.trim(), body, is_marketing: marketing, updated_at: new Date().toISOString() };
     const { error } = tpl
       ? await supabase.from('email_templates' as never).update(row as never).eq('id', tpl.id)
@@ -74,9 +109,19 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
     if (error) { toast.error(uiText('Não foi possível salvar o modelo.')); return; }
     onSaved();
   };
+
+  const doPreview = async () => {
+    if (!html.trim()) return;
+    setPreviewing(true);
+    const r = await callTemplate(orgId, 'preview_template', { name, subject, body, is_marketing: marketing, html });
+    setPreviewing(false);
+    setProblems({ erros: r.ok ? [] : (r.erros?.length ? r.erros : [TPL_ERRORS[r.error ?? ''] ?? 'Não foi possível gerar a prévia.']), avisos: r.avisos ?? [] });
+    setPreview(r.ok && r.html ? r.html : null);
+  };
+
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
-      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader><DialogTitle>{tpl ? uiText('Editar modelo de e-mail') : uiText('Novo modelo de e-mail')}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1"><Label>{uiText('Nome (interno)')}</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
@@ -89,13 +134,50 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
                 <SelectContent>{tokenOptions.map((t) => <SelectItem key={t.token} value={t.token}>{uiText(t.label)}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <Textarea rows={10} value={body} onChange={(e) => setBody(e.target.value)} placeholder={uiText('Escreva o e-mail. Uma linha em branco separa os parágrafos.')} />
-            <p className="text-xs text-muted-foreground">{uiText('Se algum campo estiver vazio na hora, o e-mail não sai.')}</p>
+            <Textarea rows={showHtml ? 5 : 10} value={body} onChange={(e) => setBody(e.target.value)} placeholder={uiText('Escreva o e-mail. Uma linha em branco separa os parágrafos.')} />
+            <p className="text-xs text-muted-foreground">
+              {showHtml ? uiText('Com HTML próprio, este texto é a versão em texto do e-mail (para quem não vê HTML) e o que aparece na linha do tempo. Mantenha parecido com o HTML.')
+                : uiText('Se algum campo estiver vazio na hora, o e-mail não sai.')}
+            </p>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} />
             {uiText('É marketing (só para quem aceitou; vai com link para sair da lista)')}
           </label>
+
+          <div className="rounded-lg border">
+            <button type="button" className="flex w-full items-center justify-between p-3 text-left text-sm font-medium" onClick={() => setShowHtml((v) => !v)}>
+              <span>{uiText('HTML próprio (opcional)')}{html.trim() && <Badge variant="outline" className="ml-2 text-[10px]">{uiText('em uso')}</Badge>}</span>
+              <span className="text-xs text-muted-foreground">{showHtml ? uiText('ocultar') : uiText('mostrar')}</span>
+            </button>
+            {showHtml && (
+              <div className="space-y-2 border-t p-3">
+                <p className="text-xs text-muted-foreground">
+                  {uiText('Cole o HTML de um construtor de e-mail. Sem HTML, o e-mail sai no padrão da sua marca. Os campos funcionam no texto e nos links (nunca no CSS nem em imagens). Em marketing, use {{unsubscribe_url}} num link; se faltar, acrescentamos o rodapé com o link. Até 64 KB.')}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Select value="" onValueChange={(tok) => setHtml((h) => `${h}${tok}`)}>
+                    <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue placeholder={uiText('Inserir campo')} /></SelectTrigger>
+                    <SelectContent>{htmlTokens.map((t) => <SelectItem key={t.token} value={t.token}>{uiText(t.label)}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <div className="flex gap-2">
+                    {html.trim() && <Button size="sm" variant="ghost" onClick={() => { setHtml(''); setPreview(null); setProblems({ erros: [], avisos: [] }); }}>{uiText('Remover HTML')}</Button>}
+                    <Button size="sm" variant="outline" disabled={!html.trim() || previewing} onClick={doPreview}>{previewing ? uiText('Gerando...') : uiText('Pré-visualizar')}</Button>
+                  </div>
+                </div>
+                <Textarea rows={8} value={html} onChange={(e) => { setHtml(e.target.value); setPreview(null); }} spellCheck={false}
+                  className="font-mono text-xs" placeholder={'<!doctype html>\n<html>...</html>'} />
+                {tpl?.html && !html.trim() && <p className="text-xs text-muted-foreground">{uiText('Ao salvar, o HTML é removido e o e-mail volta ao padrão da marca.')}</p>}
+                {preview && <EmailHtmlPreview html={preview} />}
+              </div>
+            )}
+          </div>
+          {(problems.erros.length > 0 || problems.avisos.length > 0) && (
+            <div className="space-y-1 rounded-md bg-muted/50 p-3 text-xs">
+              {problems.erros.map((e) => <p key={e} className="text-destructive">{uiText(e)}</p>)}
+              {problems.avisos.map((a) => <p key={a} className="text-muted-foreground">{uiText(a)}</p>)}
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={onClose}>{uiText('Cancelar')}</Button>
@@ -141,7 +223,7 @@ export function EmailSettings({ section = 'connection' }: { section?: 'connectio
     queryKey: ['email-templates', orgId],
     enabled: !!orgId,
     queryFn: async () => {
-      const { data } = await supabase.from('email_templates' as never).select('id, name, subject, body, is_marketing')
+      const { data } = await supabase.from('email_templates' as never).select('id, name, subject, body, is_marketing, html')
         .eq('organization_id', orgId!).is('deleted_at', null).order('name');
       return (data ?? []) as unknown as EmailTemplate[];
     },
@@ -364,7 +446,7 @@ export function EmailSettings({ section = 'connection' }: { section?: 'connectio
           {(templates ?? []).map((t) => (
             <div key={t.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{t.name} {t.is_marketing && <Badge variant="outline" className="ml-1 text-[10px]">{uiText('marketing')}</Badge>}</p>
+                <p className="truncate text-sm font-medium">{t.name} {t.is_marketing && <Badge variant="outline" className="ml-1 text-[10px]">{uiText('marketing')}</Badge>}{t.html && <Badge variant="outline" className="ml-1 text-[10px]">{uiText('HTML próprio')}</Badge>}</p>
                 <p className="truncate text-xs text-muted-foreground">{t.subject}</p>
               </div>
               <div className="flex gap-1">
