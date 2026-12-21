@@ -1,7 +1,7 @@
 // E-mail avulso pela oportunidade (modelo ou texto livre), pela conta Resend da org.
 // preview = true só devolve o texto preenchido e os avisos (não envia).
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { fillEmail, loadVariableContext, sendOrgEmail } from "../_shared/email-send-core.ts";
+import { fillEmail, loadVariableContext, previewCustomHtml, sendOrgEmail } from "../_shared/email-send-core.ts";
 import { opportunityForCaller } from "../_shared/user-org-access.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -19,11 +19,12 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   let subject = String(body.subject ?? ""), text = String(body.body ?? ""), isMarketing = !!body.is_marketing, templateId: string | null = null;
+  let html: string | null = null; // só de modelo: o texto livre do avulso não tem HTML próprio
   if (body.template_id) {
-    const { data: t } = await admin.from("email_templates").select("id, subject, body, is_marketing")
+    const { data: t } = await admin.from("email_templates").select("id, subject, body, html, is_marketing")
       .eq("id", String(body.template_id)).eq("organization_id", orgId).is("deleted_at", null).maybeSingle();
     if (!t) return json({ error: "template_not_found" }, 404);
-    subject = t.subject; text = t.body; isMarketing = t.is_marketing; templateId = t.id;
+    subject = t.subject; text = t.body; isMarketing = t.is_marketing; templateId = t.id; html = t.html ?? null;
   }
   if (!subject.trim() || !text.trim()) return json({ error: "subject_and_body_required" }, 400);
 
@@ -42,12 +43,14 @@ Deno.serve(async (req) => {
 
   const ref = { organization_id: orgId, contact_id: access.opp.contact_id, opportunity_id: oppId, owner_user_id: access.opp.owner_user_id };
   if (body.preview) {
-    const filled = fillEmail(subject, text, await loadVariableContext(admin, ref));
+    const filled = fillEmail(subject, text, await loadVariableContext(admin, ref), html);
     if (filled.missing.length) warnings.push(`campos vazios: ${filled.missing.join(", ")}`);
-    return json({ ok: true, to: contact?.email ?? null, subject: filled.subject, body: filled.body, warnings });
+    if (!filled.html) return json({ ok: true, to: contact?.email ?? null, subject: filled.subject, body: filled.body, warnings });
+    const prev = await previewCustomHtml(admin, orgId, filled.html, filled.body, isMarketing);
+    return json({ ok: true, to: contact?.email ?? null, subject: filled.subject, body: filled.body, html: prev.html, warnings: [...warnings, ...prev.warnings] });
   }
   if (warnings.length) return json({ error: "blocked", warnings }, 400);
-  const r = await sendOrgEmail(admin, { ...ref, to_email: contact!.email!, is_marketing: isMarketing, subject, body: text,
+  const r = await sendOrgEmail(admin, { ...ref, to_email: contact!.email!, is_marketing: isMarketing, subject, body: text, html,
     template_id: templateId, tag: isMarketing ? "manual_marketing" : "manual", actor_user_id: access.userId });
   if (!r.ok) return json({ error: "send_failed", reason: r.reason }, 400);
   return json({ ok: true, email_id: r.emailId });

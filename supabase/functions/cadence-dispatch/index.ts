@@ -47,11 +47,12 @@ const loadContext = (supabase: any, p: Prepared) => loadVariableContext(supabase
 /** Passo de e-mail: modelo da régua pela conta Resend da org. */
 // deno-lint-ignore no-explicit-any
 async function sendCadenceEmail(supabase: any, sendId: string, p: Prepared): Promise<SendResult> {
-  const { data: tpl } = await supabase.from("email_templates").select("id, subject, body").eq("id", p.email_template_id).maybeSingle();
+  const { data: tpl } = await supabase.from("email_templates").select("id, subject, body, html, is_marketing").eq("id", p.email_template_id).maybeSingle();
   if (!tpl) return { ok: false, status: "failed", reason: "modelo de e-mail removido" };
   return await sendOrgEmail(supabase, {
     organization_id: p.organization_id!, contact_id: p.contact_id!, opportunity_id: p.opportunity_id ?? null, owner_user_id: p.owner_user_id ?? null,
-    to_email: p.to_email!, is_marketing: !!p.is_marketing, subject: tpl.subject, body: tpl.body, template_id: tpl.id,
+    // O modelo pode ter virado marketing depois do passo: vale o mais restritivo (fn_cadence_prepare_send faz o mesmo).
+    to_email: p.to_email!, is_marketing: !!p.is_marketing || !!tpl.is_marketing, subject: tpl.subject, body: tpl.body, html: tpl.html, template_id: tpl.id,
     cadence_send_id: sendId, tag: p.is_marketing ? "cadence_marketing" : "cadence",
   });
 }

@@ -39,6 +39,9 @@ Deno.test("links que dependem de marcador: só esquemas seguros", () => {
   assertEquals(fillHtml('<a href="{{custom.link}}">x</a>', ctx({ custom: { link: "javascript&colon;alert(1)" } })).badLinks.length, 1);
   // src de imagem: só https
   assertEquals(fillHtml('<img src="{{custom.link}}">', ctx({ custom: { link: "http://inseguro.com/a.png" } })).badLinks.length, 1);
+  // https sem host (o valor do contato pode quebrar o endereço)
+  assertEquals(fillHtml('<a href="https://{{custom.link}}">x</a>', ctx({ custom: { link: "" } })).missing, ["custom.link"]);
+  assertEquals(fillHtml('<a href="{{custom.link}}">x</a>', ctx({ custom: { link: "https://" } })).badLinks.length, 1);
   // link fixo (sem marcador) não é mexido aqui: já foi limpo no salvamento
   assertEquals(fillHtml('<a href="https://fixo.com">x</a>', ctx()).html, '<a href="https://fixo.com">x</a>');
 });

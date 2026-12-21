@@ -47,6 +47,24 @@ export function fillEmail(subject: string, body: string, ctx: CadenceVariableCon
   return { subject: s.text.slice(0, 300), body: b.text, missing: [...new Set([...s.missing, ...b.missing, ...h.missing])], html: h };
 }
 
+/** Link de descadastro usado só nas prévias (a prévia abre isolada, sem navegar). */
+export const PREVIEW_UNSUBSCRIBE_URL = "https://exemplo.invalid/descadastro";
+
+/**
+ * Prévia do HTML próprio: a mesma montagem do envio (descadastro, bloco padrão, tamanho), com o rodapé da org e
+ * um link de descadastro de exemplo. Devolve também os avisos (links inválidos, tamanho).
+ */
+// deno-lint-ignore no-explicit-any
+export async function previewCustomHtml(supabase: any, orgId: string, filled: FilledHtml, body: string, isMarketing: boolean) {
+  const { data: settings } = await supabase.from("organization_email_settings").select("footer_text").eq("organization_id", orgId).maybeSingle();
+  const r = finishCustomEmail({ filled, body, branding: { footer_text: settings?.footer_text ?? null }, unsubscribeUrl: isMarketing ? PREVIEW_UNSUBSCRIBE_URL : null });
+  const warnings = [
+    ...(filled.badLinks.length ? [`link inválido depois de preencher: ${filled.badLinks.join(", ")}`] : []),
+    ...(r.tooLarge ? ["HTML grande demais depois de preenchido (limite de 90 KB)"] : []),
+  ];
+  return { html: r.html.split(filled.sentinel).join(""), warnings };
+}
+
 // deno-lint-ignore no-explicit-any
 export async function sendOrgEmail(supabase: any, p: ContextRef & {
   to_email: string; is_marketing: boolean; subject: string; body: string;

@@ -1,11 +1,12 @@
 // Conexão do e-mail da organização com a conta Resend DELA (a org cola a própria chave).
 // Só administrador da org (is_org_system_admin). A chave é testada, criptografada e nunca volta para a tela.
 // Ações: oauth_start ("Conectar com Resend"), connect (chave colada), domains, add_domain, domain,
-// verify_domain, set_sender, send_test, disconnect.
+// verify_domain, set_sender, send_test, disconnect, save_template e preview_template (HTML próprio, templates.ts).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { encryptSecret } from "../_shared/crypto.ts";
 import { finishResendConnect, getResendAuth, pkcePair, RESEND_OAUTH_CLIENT_ID, RESEND_OAUTH_REDIRECT, RESEND_WEBHOOK_EVENTS, teardownResend } from "../_shared/resend-auth.ts";
 import { looksLikeEmail, renderEmail, resendRequest } from "../_shared/email-resend.ts";
+import { previewTemplate, saveTemplate } from "./templates.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -45,6 +46,10 @@ Deno.serve(async (req) => {
       { organization_id: orgId, ...patch, updated_by: me ?? null, updated_at: new Date().toISOString() },
       { onConflict: "organization_id" },
     );
+
+  // Modelos: não dependem da Resend conectada (a tela de modelos funciona sem conexão).
+  if (action === "save_template") return await saveTemplate(admin, orgId, me ?? null, body, json);
+  if (action === "preview_template") return await previewTemplate(admin, orgId, body, json);
 
   if (action === "oauth_start") {
     // Tela de autorização da Resend; a volta cai em resend-oauth-callback (state + PKCE, 10 min).

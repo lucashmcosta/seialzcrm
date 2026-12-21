@@ -26,6 +26,12 @@ function scheme(url: string): string | null {
   return m ? m[1].toLowerCase() : null;
 }
 
+/** http(s) tem de ser uma URL de verdade (com host), lida do jeito que o navegador leria. */
+function urlValida(valor: string, sch: string): boolean {
+  if (sch !== "http" && sch !== "https") return true;
+  try { return !!new URL(decodeEntities(valor).trim()).host; } catch { return false; }
+}
+
 export type FilledHtml = { html: string; sentinel: string; missing: string[]; badLinks: string[] };
 
 /**
@@ -51,7 +57,7 @@ export function fillHtml(html: string, ctx: CadenceVariableContext): FilledHtml 
     MARCADOR_RE.lastIndex = 0;
     const novo = preencher(val);
     const sch = scheme(novo);
-    const ok = attr.toLowerCase() === "href" ? sch !== null && ["http", "https", "mailto", "tel"].includes(sch) : sch === "https";
+    const ok = attr.toLowerCase() === "href" ? sch !== null && ["http", "https", "mailto", "tel"].includes(sch) && urlValida(novo, sch) : sch === "https" && urlValida(novo, sch);
     if (!ok) { badLinks.push(`${attr.toLowerCase()}="${val}"`); return `${pre}${pos}`; }
     return `${pre}${novo}${pos}`;
   });
@@ -70,7 +76,8 @@ export function finishCustomEmail(opts: {
   let html = opts.filled.html;
   if (opts.unsubscribeUrl) {
     const url = esc(opts.unsubscribeUrl);
-    if (html.includes(sentinel)) {
+    // Só conta como descadastro o sentinela como endereço de um link (o salvamento já só aceita assim).
+    if (html.includes(`href="${sentinel}"`)) {
       html = html.split(sentinel).join(url);
     } else {
       const footer = [
