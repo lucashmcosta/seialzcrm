@@ -95,6 +95,18 @@ function* tagsComAtributos(html: string): Generator<{ tag: string; attrs: Record
   }
 }
 
+/**
+ * Estilo que esconde o link de descadastro (barreira de boa-fé: uma classe no <style> é pega depois do inline do
+ * CSS, mas um <div> escondido em volta não). Comentários saem antes; zero com qualquer unidade, sinal ou expoente;
+ * opacidade negativa também é invisível.
+ */
+export function descadastroEscondido(style: string): boolean {
+  const s = style.replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase();
+  if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*-/.test(s)) return true;
+  return /(?:^|;)\s*(font-size|max-height|height|max-width|width|opacity)\s*:\s*[+-]?(0+\.?0*|\.0+)(e[+-]?\d+)?[a-z%]*\s*(!\s*important)?\s*(;|$)/.test(s)
+    || /(?:^|;)\s*(font-size|max-height|height|max-width|width)\s*:\s*calc\(\s*[+-]?0*\.?0*[a-z%]*\s*\)/.test(s);
+}
+
 export type LimpezaResultado =
   | { ok: true; html: string; avisos: string[] }
   | { ok: false; erros: string[]; avisos: string[] };
@@ -125,7 +137,7 @@ export function limparHtmlDoModelo(entrada: string): LimpezaResultado {
       if (!UNSUB.test(v)) continue;
       if (tag === "a" && nome === "href" && /^\s*\{\{\s*unsubscribe_url\s*\}\}\s*$/i.test(v)) {
         linksComUnsub++;
-        if (/display\s*:\s*none|visibility\s*:\s*hidden|(?:^|;)\s*(font-size|max-height|height|max-width|width|opacity)\s*:\s*(0+(\.0*)?|\.0+)(px|em|rem|pt|%)?\s*(!important)?\s*(;|$)/i.test(attrs.style ?? "")) {
+        if (descadastroEscondido(attrs.style ?? "")) {
           erros.push("O link para sair da lista não pode ficar escondido (display:none, visibility:hidden, tamanho ou opacidade zero).");
         }
       }

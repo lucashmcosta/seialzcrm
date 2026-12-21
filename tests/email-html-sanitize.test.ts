@@ -127,7 +127,9 @@ Deno.test("auditoria da Fase 1: link de descadastro escondido é recusado", () =
   for (const st of ["width: auto", "height: inherit; line-height: 0", "max-width: 100%", "font-size: 12px", "opacity: 1", "width:10px"]) {
     assert(limparHtmlDoModelo(`<a href="{{unsubscribe_url}}" style="${st}">Sair</a>`).ok, st);
   }
-  for (const st of ["font-size:0", "width: 0px !important", "color:#999; height:0"]) recusa(`<a href="{{unsubscribe_url}}" style="${st}">Sair</a>`);
+  for (const st of ["font-size:0", "width: 0px !important", "color:#999; height:0", "font-size:0vw", "font-size:0ch", "height:0mm",
+    "font-size:-0", "font-size:+0", "font-size:0e3", "width:calc(0px)", "opacity:-1", "opacity: -0.5", "height:0/*x*/", "height:/**/0",
+    "font-size:0 ! important", "HEIGHT:0PX"]) recusa(`<a href="{{unsubscribe_url}}" style="${st}">Sair</a>`);
 });
 
 Deno.test("reauditoria: marcador no endereço da fonte é recusado (injetaria CSS no envio)", () => {

@@ -5431,6 +5431,7 @@ export type Database = {
           created_by: string | null
           deleted_at: string | null
           html: string | null
+          html_source: string | null
           id: string
           is_marketing: boolean
           name: string
@@ -5445,6 +5446,7 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           html?: string | null
+          html_source?: string | null
           id?: string
           is_marketing?: boolean
           name: string
@@ -5458,6 +5460,7 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           html?: string | null
+          html_source?: string | null
           id?: string
           is_marketing?: boolean
           name?: string
