@@ -49,11 +49,13 @@ const loadContext = (supabase: any, p: Prepared) => loadVariableContext(supabase
 async function sendCadenceEmail(supabase: any, sendId: string, p: Prepared): Promise<SendResult> {
   const { data: tpl } = await supabase.from("email_templates").select("id, subject, body, html, is_marketing").eq("id", p.email_template_id).maybeSingle();
   if (!tpl) return { ok: false, status: "failed", reason: "modelo de e-mail removido" };
+  // O modelo pode ter virado marketing depois do passo: vale o mais restritivo. fn_cadence_prepare_send já faz o
+  // mesmo (e confere o aceite); aqui é a segunda trava, para o descadastro e a etiqueta.
+  const mk = !!p.is_marketing || !!tpl.is_marketing;
   return await sendOrgEmail(supabase, {
     organization_id: p.organization_id!, contact_id: p.contact_id!, opportunity_id: p.opportunity_id ?? null, owner_user_id: p.owner_user_id ?? null,
-    // O modelo pode ter virado marketing depois do passo: vale o mais restritivo (fn_cadence_prepare_send faz o mesmo).
-    to_email: p.to_email!, is_marketing: !!p.is_marketing || !!tpl.is_marketing, subject: tpl.subject, body: tpl.body, html: tpl.html, template_id: tpl.id,
-    cadence_send_id: sendId, tag: p.is_marketing ? "cadence_marketing" : "cadence",
+    to_email: p.to_email!, is_marketing: mk, subject: tpl.subject, body: tpl.body, html: tpl.html, template_id: tpl.id,
+    cadence_send_id: sendId, tag: mk ? "cadence_marketing" : "cadence",
   });
 }
 

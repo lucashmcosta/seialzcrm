@@ -88,3 +88,11 @@ Deno.test("prévia: valores de exemplo, link de descadastro de exemplo e avisos"
   assertEquals(ruim.body.ok, false);
   assert(ruim.body.erros[0].includes("CSS"));
 });
+
+Deno.test("auditoria da Fase 1: entrada acima de 256 KB e caractere NUL são recusados antes de limpar", async () => {
+  const grande = await ler(await saveTemplate(fakeAdmin().admin, ORG, null, { ...base, html: `<p>${"a".repeat(300 * 1024)}</p>` }, json));
+  assertEquals(grande.status, 400);
+  assert(grande.body.erros[0].includes("256 KB"));
+  const nul = await ler(await saveTemplate(fakeAdmin().admin, ORG, null, { ...base, body: "a\u0000b" }, json));
+  assertEquals(nul.status, 400);
+});

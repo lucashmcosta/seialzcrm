@@ -38,6 +38,9 @@ function camposBasicos(body: Record<string, any>) {
   const html = typeof body.html === "string" && body.html.trim() ? body.html : null;
   const erros: string[] = [];
   if (!name || !subject || !text.trim()) erros.push("Preencha nome, assunto e texto.");
+  if ([name, subject, text, html ?? ""].some((v) => v.includes("\u0000"))) erros.push("O modelo tem um caractere inválido (NUL).");
+  // Antes de limpar: a limpeza roda duas vezes (estabilidade); entrada enorme só gastaria CPU.
+  if (html && new TextEncoder().encode(html).length > 256 * 1024) erros.push("HTML grande demais para colar (limite de 256 KB antes da limpeza; 64 KB depois).");
   if (UNSUB.test(subject) || UNSUB.test(text)) erros.push(`${UNSUBSCRIBE_TOKEN} só funciona no HTML, como endereço de um link.`);
   return { name: name.slice(0, 200), subject: subject.slice(0, 300), text, html, isMarketing: !!body.is_marketing, erros };
 }

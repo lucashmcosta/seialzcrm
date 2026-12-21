@@ -10,8 +10,8 @@ CREATE FUNCTION current_user_id() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT n
 CREATE FUNCTION is_org_system_admin(_org uuid) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_user_id() = '00000000-0000-0000-0000-0000000000a1'$$;
 CREATE FUNCTION user_has_org_access(_org uuid) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_user_id() IS NOT NULL$$;
 CREATE FUNCTION fn_contact_marketing_allowed(uuid, text) RETURNS boolean LANGUAGE sql AS $$SELECT coalesce(current_setting('test.aceite', true), '') = 'sim'$$;
--- Recorte de fn_cadence_prepare_send com o mesmo trecho-âncora da função real (a injeção e o rollback são testados
--- aqui; o comportamento na função inteira é ensaiado em produção com RAISE no fim).
+-- Recorte de fn_cadence_prepare_send com o mesmo trecho-âncora da função real: aqui só a mecânica da injeção e do
+-- rollback. O comportamento na função REAL (WhatsApp e e-mail) está em email_templates_html_regua.sql.
 CREATE FUNCTION fn_cadence_prepare_send(p_send_id uuid) RETURNS jsonb LANGUAGE plpgsql AS $function$
 DECLARE
   s cadence_sends%ROWTYPE;
@@ -105,9 +105,9 @@ SELECT pg_temp.assert(fn_cadence_prepare_send('00000000-0000-0000-0000-000000000
 SELECT pg_temp.assert((SELECT is_marketing FROM cadence_sends), 'o envio passa a contar como marketing (limite semanal)');
 SELECT set_config('test.aceite', 'sim', true);
 SELECT pg_temp.assert(fn_cadence_prepare_send('00000000-0000-0000-0000-0000000005e1') @> '{"action":"send","is_marketing":true}', 'com aceite: sai como marketing (descadastro)');
-UPDATE cadence_steps SET kind = 'whatsapp_template';
-UPDATE cadence_sends SET is_marketing = false;
-SELECT pg_temp.assert(fn_cadence_prepare_send('00000000-0000-0000-0000-0000000005e1') @> '{"is_marketing":false}', 'passo de WhatsApp não é afetado');
+-- WhatsApp: este recorte sempre atribui v_email_tpl, então NÃO serve para provar que o WhatsApp não é afetado
+-- (a auditoria da Fase 1 achou exatamente esse furo). Isso é testado contra a função real em
+-- supabase/tests/email_templates_html_regua.sql.
 COMMIT;
 
 -- ===== Rollback: devolve a função exata e mantém a coluna e a concessão =====

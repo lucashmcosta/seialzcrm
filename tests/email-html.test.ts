@@ -46,6 +46,21 @@ Deno.test("links que dependem de marcador: só esquemas seguros", () => {
   assertEquals(fillHtml('<a href="https://fixo.com">x</a>', ctx()).html, '<a href="https://fixo.com">x</a>');
 });
 
+Deno.test("auditoria da Fase 1: title ou texto com 'href=\"' não escondem um link com marcador", () => {
+  const js = ctx({ custom: { link: "javascript:alert(document.domain)" } });
+  const viaTitle = fillHtml('<a title=" src=" href="{{custom.link}}">x</a>', js);
+  assertEquals(viaTitle.badLinks.length, 1);
+  assertFalse(viaTitle.html.includes("javascript:"));
+  const viaTexto = fillHtml('<p>veja href="</p><a href="{{custom.link}}">x</a><p>"</p>', js);
+  assertEquals(viaTexto.badLinks.length, 1);
+  assertFalse(viaTexto.html.includes("javascript:"));
+});
+
+Deno.test("auditoria da Fase 1: um valor com marcador não é preenchido de novo (nem em link)", () => {
+  const f = fillHtml('<a href="https://site.com/p?e={{custom.x}}">{{custom.x}}</a>', ctx({ custom: { x: "{{contact.email}}" } }));
+  assertEquals(f.html, '<a href="https://site.com/p?e={{contact.email}}">{{contact.email}}</a>');
+});
+
 Deno.test("descadastro: marcador vira o link; valor do contato não engana a checagem", () => {
   const f = fillHtml('<p>Oi</p><a href="{{unsubscribe_url}}">Sair</a></body>', ctx());
   const r = finishCustomEmail({ filled: f, body: "Oi", branding, unsubscribeUrl: URL_SAIR });

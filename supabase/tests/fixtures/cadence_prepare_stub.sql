@@ -1,0 +1,20 @@
+-- Esquema mínimo para rodar a fn_cadence_prepare_send real (só as colunas que ela lê). Postgres descartável.
+CREATE TABLE organizations(id uuid primary key);
+CREATE TABLE cadence_sends(id uuid primary key, organization_id uuid, enrollment_id uuid, step_id uuid, contact_id uuid, opportunity_id uuid, kind text, status text, is_marketing boolean, template_id uuid, scheduled_at timestamptz, sent_at timestamptz, result_reason text, updated_at timestamptz);
+CREATE TABLE cadence_enrollments(id uuid primary key, cadence_id uuid, enrolled_at timestamptz);
+CREATE TABLE cadence_steps(id uuid primary key, kind text, is_marketing boolean, condition jsonb, timing text, ignore_send_window boolean, task_title text, task_description text, task_due_minutes int, task_priority text, template_id uuid, email_template_id uuid, template_variables jsonb);
+CREATE TABLE contacts(id uuid primary key, do_not_contact boolean, deleted_at timestamptz, phone text, email text, email_invalid_at timestamptz, owner_user_id uuid);
+CREATE TABLE opportunities(id uuid primary key, status text, deleted_at timestamptz, owner_user_id uuid);
+CREATE TABLE whatsapp_templates(id uuid primary key, organization_id uuid, status text, is_active boolean, provider text, organization_integration_id uuid);
+CREATE TABLE email_templates(id uuid primary key, organization_id uuid, name text, subject text, body text, is_marketing boolean, deleted_at timestamptz, updated_at timestamptz, created_by uuid);
+CREATE TABLE email_messages(id uuid, contact_id uuid, template_id uuid, status text, created_at timestamptz);
+CREATE TABLE organization_email_settings(organization_id uuid, status text, from_email text);
+CREATE TABLE communication_endpoints(id uuid, organization_id uuid, is_active boolean, channel text, purpose text, provider text, organization_integration_id uuid, created_at timestamptz);
+CREATE TABLE messaging_lines(id uuid, active_endpoint_id uuid, organization_id uuid, key text, channel text);
+CREATE TABLE message_threads(id uuid, organization_id uuid, contact_id uuid, channel text, primary_endpoint_id uuid, merged_into_thread_id uuid, updated_at timestamptz);
+CREATE FUNCTION fn_cadence_rules(uuid) RETURNS TABLE(windows jsonb, tz text, daily_limit int, weekly_limit int) LANGUAGE sql AS $$ SELECT '[]'::jsonb, 'UTC', 100, 3 $$;
+CREATE FUNCTION fn_cadence_condition_ok(jsonb, uuid, uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+CREATE FUNCTION fn_cadence_window_at(timestamptz, jsonb, text) RETURNS timestamptz LANGUAGE sql AS $$ SELECT $1 $$;
+CREATE FUNCTION fn_cadence_step_at(uuid, uuid, uuid, timestamptz, jsonb, text) RETURNS timestamptz LANGUAGE sql AS $$ SELECT now() $$;
+CREATE FUNCTION fn_contact_marketing_allowed(uuid, text) RETURNS boolean LANGUAGE sql AS $$ SELECT coalesce(current_setting($t$test.aceite$t$, true), $t$sim$t$) = $t$sim$t$ $$;
+CREATE FUNCTION fn_cadence_end_enrollment(uuid, text, text) RETURNS void LANGUAGE sql AS $$ SELECT $$;

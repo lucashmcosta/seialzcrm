@@ -50,10 +50,15 @@ const UNSUB = /\{\{\s*unsubscribe_url\s*\}\}/i;
 
 const decodeAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
 
+// Fonte do Google no começo do <style>: padrão dos construtores (BEE, Unlayer, Stripo). É o único @import aceito,
+// e só antes de qualquer regra; o endereço não pode ter aspas, espaço, "<", ")" nem barra invertida.
+const IMPORT_FONTE = /^\s*(@import\s+(url\(\s*(['"]?)https:\/\/fonts\.googleapis\.com\/[^'"()\s<\\]*\3\s*\)|(['"])https:\/\/fonts\.googleapis\.com\/[^'"()\s<\\]*\4)\s*;\s*)+/i;
+
 /** CSS de <style> ou de style="": só valida. Devolve os motivos de recusa. */
-function validarCss(css: string, onde: string): string[] {
+function validarCss(cssOriginal: string, onde: string): string[] {
   const erros: string[] = [];
-  if (css.includes("\\")) erros.push(`${onde}: CSS com barra invertida (escape) não é aceito`);
+  const css = onde === "<style>" ? cssOriginal.replace(IMPORT_FONTE, "") : cssOriginal;
+  if (css.includes("\\")) erros.push(`${onde}: CSS com barra invertida (escape) não é aceito; troque o escape pelo próprio caractere (por exemplo, \\201C por “)`);
   if (css.includes("<")) erros.push(`${onde}: CSS com o caractere "<" não é aceito`);
   // Só a abertura: "}}" é normal em CSS (fim de uma regra dentro de @media).
   if (/\{\s*\{/.test(css)) erros.push(`${onde}: marcadores não funcionam dentro do CSS (cor, fonte etc.)`);
@@ -61,7 +66,7 @@ function validarCss(css: string, onde: string): string[] {
   const c = css.replace(/\/\*[\s\S]*?\*\//g, " ").toLowerCase();
   const junto = css.replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase();
   if (/\/\*/.test(c)) erros.push(`${onde}: comentário de CSS sem fechamento`);
-  for (const [padrao, nome] of [[/@import/, "@import"], [/expression\s*\(/, "expression()"], [/behavior\s*:/, "behavior"],
+  for (const [padrao, nome] of [[/@import/, "@import (só fonte do Google, https://fonts.googleapis.com, no começo do <style>)"], [/expression\s*\(/, "expression()"], [/behavior\s*:/, "behavior"],
     [/-moz-binding/, "-moz-binding"], [/-o-link/, "-o-link"], [/javascript\s*:/, "javascript:"], [/vbscript\s*:/, "vbscript:"],
     [/image-set\s*\(/, "image-set()"], [/(^|[^a-z-])src\s*\(/, "src()"]] as const) {
     if (padrao.test(c) || padrao.test(junto)) erros.push(`${onde}: ${nome} não é aceito no CSS`);
@@ -116,14 +121,20 @@ export function limparHtmlDoModelo(entrada: string): LimpezaResultado {
     }
     for (const [nome, v] of Object.entries(attrs)) {
       if (!UNSUB.test(v)) continue;
-      if (tag === "a" && nome === "href" && /^\s*\{\{\s*unsubscribe_url\s*\}\}\s*$/i.test(v)) linksComUnsub++;
+      if (tag === "a" && nome === "href" && /^\s*\{\{\s*unsubscribe_url\s*\}\}\s*$/i.test(v)) {
+        linksComUnsub++;
+        if (/display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|max-height\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])/i.test(attrs.style ?? "")) {
+          erros.push("O link para sair da lista não pode ficar escondido (display:none, visibility:hidden, tamanho ou opacidade zero).");
+        }
+      }
       else erros.push(`{{unsubscribe_url}} só pode ser o endereço inteiro de um link (<a href="{{unsubscribe_url}}">)`);
     }
     const href = attrs.href;
     if (tag === "a" && href !== undefined && MARCADOR.test(href) && !UNSUB.test(href)) {
       const antes = href.slice(0, href.search(/\{\{/)).trim();
-      if (!(MARCADOR_INTEIRO.test(href.trim()) || /^(https?:\/\/[^/{}\s]+|mailto:|tel:)/i.test(antes))) {
-        erros.push(`<a href="${href.slice(0, 60)}">: um marcador no link precisa ser o endereço inteiro ou vir depois de https://site`);
+      // Depois do site precisa vir "/": "https://ok.com@{{x}}" faria o valor do contato virar o servidor de destino.
+      if (!(MARCADOR_INTEIRO.test(href.trim()) || /^(https?:\/\/[^/@{}\s]+\/|mailto:|tel:)/i.test(antes))) {
+        erros.push(`<a href="${href.slice(0, 60)}">: um marcador no link precisa ser o endereço inteiro ou vir depois de https://site/`);
       }
     }
   }

@@ -23,9 +23,13 @@ DO $$ DECLARE d text; n text; BEGIN
   IF position('vale o mais restritivo' in d) > 0 THEN RETURN; END IF; -- já aplicada
   n := replace(d, $a$  IF st.is_marketing AND NOT fn_contact_marketing_allowed($a$,
 $b$  -- O modelo pode ter virado marketing depois de o passo ser salvo: vale o mais restritivo.
-  IF st.kind = 'email' AND coalesce(v_email_tpl.is_marketing, false) AND NOT coalesce(st.is_marketing, false) THEN
-    st.is_marketing := true;
-    UPDATE cadence_sends SET is_marketing = true, updated_at = now() WHERE id = s.id;
+  -- IF aninhado de propósito: em passo de WhatsApp, v_email_tpl nunca recebe valor, e ler um campo dele dá erro
+  -- mesmo atrás de um AND (o PL/pgSQL precisa do tipo do campo para montar a expressão).
+  IF st.kind = 'email' THEN
+    IF coalesce(v_email_tpl.is_marketing, false) AND NOT coalesce(st.is_marketing, false) THEN
+      st.is_marketing := true;
+      UPDATE cadence_sends SET is_marketing = true, updated_at = now() WHERE id = s.id;
+    END IF;
   END IF;
 
   IF st.is_marketing AND NOT fn_contact_marketing_allowed($b$);

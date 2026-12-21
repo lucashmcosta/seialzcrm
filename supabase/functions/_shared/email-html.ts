@@ -44,24 +44,48 @@ export function fillHtml(html: string, ctx: CadenceVariableContext): FilledHtml 
   const sentinel = `seialz-unsub-${crypto.randomUUID().replace(/-/g, "")}`;
   const missing: string[] = [];
   const badLinks: string[] = [];
+  // Cada trecho é preenchido UMA vez: um valor que contenha "{{...}}" não é lido de novo como marcador.
   const preencher = (text: string) => text.replace(MARCADOR_RE, (_m, path: string) => {
     const r = resolveCadenceVariables({ v: `{{${path}}}` }, ctx);
     if (r.ok) return esc(r.values.v);
     missing.push(path);
     return "";
   });
-  const comSentinela = html.replace(UNSUBSCRIBE_RE, sentinel);
-  // Atributos de link primeiro (para saber quais dependem de marcador); o resto do HTML depois.
-  const comLinks = comSentinela.replace(/(\s(href|src|background)\s*=\s*")([^"]*)(")/gi, (m, pre, attr: string, val: string, pos) => {
-    if (!MARCADOR_RE.test(val)) { MARCADOR_RE.lastIndex = 0; return m; }
-    MARCADOR_RE.lastIndex = 0;
-    const novo = preencher(val);
-    const sch = scheme(novo);
-    const ok = attr.toLowerCase() === "href" ? sch !== null && ["http", "https", "mailto", "tel"].includes(sch) && urlValida(novo, sch) : sch === "https" && urlValida(novo, sch);
-    if (!ok) { badLinks.push(`${attr.toLowerCase()}="${val}"`); return `${pre}${pos}`; }
-    return `${pre}${novo}${pos}`;
-  });
-  return { html: preencher(comLinks), sentinel, missing: [...new Set(missing)], badLinks: [...new Set(badLinks)] };
+  // Percorre tag por tag (o HTML vem da limpeza: atributos sempre com aspas duplas, e "<" e ">" escapados dentro
+  // deles). Assim um texto ou um title com 'href="' não se passa por atributo de link.
+  const saida = html.replace(/<[^<>]*>|[^<]+/g, (tok) => tok.startsWith("<") ? preencherTag(tok) : preencher(tok));
+  function preencherTag(tag: string): string {
+    if (!tag.includes("{{")) return tag;
+    const cab = /^<([a-z][a-z0-9]*)/i.exec(tag);
+    if (!cab) { badLinks.push(tag.slice(0, 80)); return ""; }
+    const attrRe = /\s+([a-z][a-z0-9:_-]*)(?:="([^"]*)")?/giy;
+    attrRe.lastIndex = cab[0].length;
+    let fim = cab[0].length;
+    const partes: string[] = [cab[0]];
+    let m: RegExpExecArray | null;
+    while ((m = attrRe.exec(tag))) {
+      fim = attrRe.lastIndex;
+      const [, nome, valor] = m;
+      if (valor === undefined) { partes.push(` ${nome}`); continue; }
+      const n = nome.toLowerCase();
+      let v = n === "href" ? valor.replace(UNSUBSCRIBE_RE, sentinel) : valor;
+      if (!MARCADOR_RE.test(v)) { MARCADOR_RE.lastIndex = 0; partes.push(` ${nome}="${v}"`); continue; }
+      MARCADOR_RE.lastIndex = 0;
+      v = preencher(v);
+      if (["href", "src", "background", "srcset"].includes(n)) {
+        const sch = scheme(v);
+        const ok = n === "href" ? sch !== null && ["http", "https", "mailto", "tel"].includes(sch) && urlValida(v, sch)
+          : n !== "srcset" && sch === "https" && urlValida(v, sch);
+        if (!ok) { badLinks.push(`${n}="${valor}"`); continue; }
+      }
+      partes.push(` ${nome}="${v}"`);
+    }
+    const resto = tag.slice(fim);
+    // Só sobra o fechamento ("/>" ou ">"); qualquer outra coisa é um formato que a limpeza não produz: não arrisca.
+    if (!/^\s*\/?>$/.test(resto)) { badLinks.push(tag.slice(0, 80)); return ""; }
+    return partes.join("") + resto;
+  }
+  return { html: saida, sentinel, missing: [...new Set(missing)], badLinks: [...new Set(badLinks)] };
 }
 
 /**

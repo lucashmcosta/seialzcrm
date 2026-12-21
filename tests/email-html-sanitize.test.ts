@@ -101,3 +101,26 @@ Deno.test("tamanho: até 64 KB depois de limpo; vazio é recusado", () => {
   assert(limparHtmlDoModelo(`<p>${"a".repeat(60000)}</p>`).avisos.some((a) => a.includes("Gmail")));
   recusa("<script>só isso</script>");
 });
+
+Deno.test("auditoria da Fase 1: fonte do Google no começo do <style> passa; outros @import e o drible com @ não", () => {
+  const bee = limparHtmlDoModelo(`<style>@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;700&display=swap'); body{font-family:'Open Sans',Arial}</style><p>x</p>`);
+  assert(bee.ok, JSON.stringify(bee));
+  assert(bee.html.includes("@import url('https://fonts.googleapis.com/css2?family=Open+Sans"), "a fonte fica no HTML");
+  assert(limparHtmlDoModelo(`<style>@import "https://fonts.googleapis.com/css?family=Lato"; p{}</style>`).ok);
+  recusa(`<style>p{color:red} @import url('https://fonts.googleapis.com/css2?family=X');</style>`); // depois de regra
+  recusa(`<style>@import url('https://evil.com/x.css');</style>`);
+  recusa(`<style>@import url('https://fonts.googleapis.com/x') ; @import url(https://evil.com/y.css);</style>`);
+  recusa(`<p style="@import url('https://fonts.googleapis.com/x')">x</p>`); // só no <style>
+  recusa('<a href="https://ok.com@{{custom.h}}">x</a>');
+  recusa('<a href="https://ok.com{{custom.h}}">x</a>');
+  assert(limparHtmlDoModelo('<a href="https://ok.com/{{custom.h}}">x</a>').ok);
+  const barra = limparHtmlDoModelo('<style>q:before{content:"\\201C"}</style>');
+  assert(!barra.ok && barra.erros[0].includes("próprio caractere"));
+});
+
+Deno.test("auditoria da Fase 1: link de descadastro escondido é recusado", () => {
+  for (const st of ["display:none", "visibility: hidden", "font-size:0", "max-height:0px", "opacity:0"]) {
+    recusa(`<a href="{{unsubscribe_url}}" style="${st}">Sair</a>`);
+  }
+  assert(limparHtmlDoModelo('<a href="{{unsubscribe_url}}" style="font-size:0.75em;opacity:0.8">Sair</a>').ok);
+});
