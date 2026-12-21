@@ -16,7 +16,7 @@ export interface EmailBranding {
   org_name?: string | null;
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Preenche os marcadores de um texto livre. Devolve os marcadores que ficaram vazios. */
 export function fillText(text: string, ctx: CadenceVariableContext): { text: string; missing: string[] } {
@@ -59,9 +59,13 @@ export function renderEmail(opts: {
 <tr><td style="padding:16px 28px 8px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#111827">${bodyToHtml(opts.body)}</td></tr>
 ${footer ? `<tr><td style="padding:16px 28px 24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb">${footer}</td></tr>` : ""}
 </table></td></tr></table></body></html>`;
-  const text = [opts.body.trim(), opts.branding.footer_text ?? "", opts.unsubscribeUrl ? `Para não receber mais: ${opts.unsubscribeUrl}` : ""]
+  return { html, text: emailText(opts.body, opts.branding, opts.unsubscribeUrl) };
+}
+
+/** Parte em texto do e-mail (a mesma com ou sem HTML próprio): corpo, rodapé e, em marketing, o descadastro. */
+export function emailText(body: string, branding: EmailBranding, unsubscribeUrl: string | null): string {
+  return [body.trim(), branding.footer_text ?? "", unsubscribeUrl ? `Para não receber mais: ${unsubscribeUrl}` : ""]
     .filter(Boolean).join("\n\n");
-  return { html, text };
 }
 
 export async function resendRequest(apiKey: string, method: string, path: string, body?: unknown) {
