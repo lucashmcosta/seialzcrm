@@ -144,3 +144,15 @@ deliberada são contratos SuvSign, conforme ADR-0010. Ver também
 ## Documentos do cliente após o ganho
 
 Documentos salvos no cliente (exceto contratos SuvSign) são enfileirados por `trg_emit_nammux_contact_document_v1` para cada oportunidade ganha do cliente já entregue ao Nammux. Falha nunca bloqueia o upload.
+
+## Avisos na central de notificações
+
+A migration `20261222140100_nammux_notifications` registra o Nammux como módulo da central (`module_key = integration:nammux`, grupo "Nammux" nas preferências). O responsável pela oportunidade recebe (sem oportunidade, o dono do contato):
+
+| Interruptor | Quando | Padrão | Aparece com a flag |
+|---|---|---|---|
+| Aviso ao cliente aguardando aprovação | `nammux_notices.status` vira `pending_approval` ou `needs_review` | ligado | `nammux_notices` |
+| Movimentação do processo | nova `nammux_process_movements` com `notify = true` | desligado | `nammux_agent_movements` |
+| Pedido de entrevista | nova `nammux_interview_requests` | desligado | `nammux_interview_scheduling` |
+
+Regras gerais (preferências, acompanhamento): [ADR-0015](../../decisions/0015-notification-preferences-follows.md).

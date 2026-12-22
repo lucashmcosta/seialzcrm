@@ -19848,6 +19848,17 @@ export type Database = {
           utm_term: string
         }[]
       }
+      fn_nammux_notify_owner_v1: {
+        Args: {
+          _body: string
+          _contact_id: string
+          _opportunity_id: string
+          _organization_id: string
+          _title: string
+          _type: string
+        }
+        Returns: undefined
+      }
       fn_next_loss_code_seq: {
         Args: { _org: string; _scope: string }
         Returns: number
@@ -19860,9 +19871,32 @@ export type Database = {
         Args: { _organization_id: string; _type: string; _user_id: string }
         Returns: boolean
       }
+      fn_notify_org_admins_v1: {
+        Args: {
+          _body: string
+          _entity_id: string
+          _entity_type: string
+          _organization_id: string
+          _title: string
+          _type: string
+        }
+        Returns: undefined
+      }
       fn_notify_tasks_due_v1: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      fn_notify_user_v1: {
+        Args: {
+          _body: string
+          _entity_id: string
+          _entity_type: string
+          _organization_id: string
+          _title: string
+          _type: string
+          _user_id: string
+        }
+        Returns: undefined
       }
       fn_outbox_dismiss_job: {
         Args: { p_job_id: string; p_reason: string }

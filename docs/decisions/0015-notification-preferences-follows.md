@@ -13,5 +13,23 @@ Status: aceito (2026-12-22). Migrations `20261222120000_notification_preferences
 - **Permissão** `ferramentas.acompanhar_notificacoes` (Perfis › Ferramentas). O perfil de sistema sempre tem. Ela é conferida a cada cópia (`fn_can_follow_notifications_v1`): quem perde a permissão para de receber cópias, mesmo com o acompanhamento salvo.
 - Preferências e acompanhamento ficam em `/notifications/preferences`, fora de Configurações, porque todo usuário precisa acessar.
 
+- **Produtores** (`20261222140000`): gatilhos `trg_notify_*` gravam pelos helpers `fn_notify_user_v1` e `fn_notify_org_admins_v1`.
+  - Ninguém é avisado do que ele mesmo fez: o helper compara com o usuário logado.
+  - Uma falha ao gravar o aviso vira WARNING e não derruba a operação de negócio.
+  - Audience `iflag:<flag_key>` serve para avisos de integração (`integration_feature_flags`).
+
+| Aviso | Origem | Recebe |
+|---|---|---|
+| Oportunidade passada para mim | `opportunities` INSERT/UPDATE de responsável | novo responsável |
+| Nova oportunidade automática (desligado por padrão) | INSERT sem usuário logado | responsável |
+| Oportunidade perdida (desligado por padrão) | status vira `lost` | responsável |
+| Conversa transferida | `thread_assignment_history` (`manual_assignment`, `round_robin`, `initial_assignment`) | `to_user_id` |
+| Contrato assinado / assinatura cancelada | `signature_requests.status` | responsável pela oportunidade / quem enviou |
+| Ligação perdida | `calls` recebida com `result = missed` | pessoa da ligação |
+| Mensagem agendada não enviada | `scheduled_messages.status = failed` | responsável pela conversa |
+| Bloqueio de compliance, template rejeitado | `compliance_blocks`, `whatsapp_templates` | admins |
+
+Os avisos do Nammux ficam em migration própria; ver `docs/integrations/nammux/README.md`.
+
 ## Por quê
 Uma visão "ver como" daria ao gestor o estado de leitura da outra pessoa e exigiria abrir a RLS de `notifications`. Com cópias, cada um tem a própria leitura e o Realtime, o contador e a prévia funcionam sem mudança. Mudar cada produtor (SQL e edge) para consultar preferências espalharia a regra e deixaria caminhos de fora.
