@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { NotificationItem } from '@/components/notifications/NotificationItem';
 import { useOrganization } from '@/hooks/useOrganization';
 import { useNotificationCenter } from '@/hooks/useNotificationCenter';
+import { useNotificationFollows } from '@/hooks/useNotificationFollows';
+import { widgetForNotification } from '@/widgets/notifications';
 import { useOpenNotification } from '@/hooks/useOpenNotification';
 import { toast } from '@/hooks/use-toast';
 import { uiText, useUiLocale } from '@/lib/ui-locale';
@@ -21,6 +23,7 @@ const GROUPS: { value: NotificationGroup; label: string }[] = [
   { value: 'opportunity', label: 'Oportunidades' },
   { value: 'conversation', label: 'Conversas' },
   { value: 'alert', label: 'Alertas' },
+  { value: 'module', label: 'Widgets e integrações' },
   { value: 'other', label: 'Outros' },
 ];
 
@@ -32,11 +35,21 @@ export default function NotificationsPage() {
   const openNotification = useOpenNotification(setRead);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [group, setGroup] = useState<NotificationGroup>('all');
+  // De quem: todas, só as minhas, todas as acompanhadas ou de uma pessoa acompanhada (id).
+  const [person, setPerson] = useState<string>('all');
+  const follows = useNotificationFollows(organization?.id);
 
   const items = data ?? [];
   const unread = items.filter((n) => !n.read_at).length;
+  // Pessoas que aparecem nas cópias (acompanhadas direto, pela equipe ou pela organização).
+  const copyOwners = [...new Set(items.map((n) => n.about_user_id).filter((id): id is string => !!id))]
+    .map((id) => ({ id, name: follows.names.get(id) || uiText('Outro usuário') }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const matchesPerson = (n: CenterNotification) =>
+    person === 'all' || (person === 'mine' ? !n.about_user_id
+      : person === 'followed' ? !!n.about_user_id : n.about_user_id === person);
   const shown = items.filter((n) =>
-    (filter === 'all' || !n.read_at) && (group === 'all' || notificationGroup(n.type) === group));
+    (filter === 'all' || !n.read_at) && (group === 'all' || notificationGroup(n.type, !!widgetForNotification(n.type)) === group) && matchesPerson(n));
 
   const toggleRead = async (n: CenterNotification) => {
     const err = await setRead(n.id, !n.read_at);
@@ -79,6 +92,19 @@ export default function NotificationsPage() {
               {GROUPS.map((g) => <SelectItem key={g.value} value={g.value}>{uiText(g.label)}</SelectItem>)}
             </SelectContent>
           </Select>
+          {copyOwners.length > 0 && (
+            <Select value={person} onValueChange={setPerson}>
+              <SelectTrigger className="h-9 w-[220px]" aria-label={uiText('De quem')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{uiText('Minhas e acompanhadas')}</SelectItem>
+                <SelectItem value="mine">{uiText('Só as minhas')}</SelectItem>
+                <SelectItem value="followed">{uiText('Só as acompanhadas')}</SelectItem>
+                {copyOwners.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         {isLoading && <p className="text-sm text-muted-foreground">{uiText('Carregando…')}</p>}
@@ -97,6 +123,7 @@ export default function NotificationsPage() {
               <NotificationItem
                 key={n.id}
                 n={n}
+                aboutName={n.about_user_id ? follows.names.get(n.about_user_id) : undefined}
                 onOpen={(x) => void openNotification(x)}
                 actions={(
                   <DropdownMenu>

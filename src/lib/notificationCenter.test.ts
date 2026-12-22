@@ -9,7 +9,8 @@ describe('notificationTone', () => {
   });
   test('oportunidade e classificação', () => {
     expect(notificationTone('opportunity_won')).toBe('opportunity');
-    expect(notificationTone('classification_certified_confirmed')).toBe('opportunity');
+    // avisos de widget não são conhecidos pela central (o widget declara os seus no registry)
+    expect(notificationTone('classification_certified_confirmed')).toBe('info');
   });
   test('alertas', () => {
     expect(notificationTone('whatsapp_account_alert')).toBe('alert');

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useOrganization } from '@/hooks/useOrganization';
 import { useNotificationCenter } from '@/hooks/useNotificationCenter';
+import { useNotificationFollows } from '@/hooks/useNotificationFollows';
 import { useOpenNotification } from '@/hooks/useOpenNotification';
 import { useNotificationAlerts } from '@/hooks/useNotificationAlerts';
 import { toast } from '@/hooks/use-toast';
@@ -23,6 +24,7 @@ export function NotificationsPopover({ trigger }: { trigger: ReactElement }) {
   const navigate = useNavigate();
   const { organization } = useOrganization();
   const { data, isLoading, error, setRead, markAllRead } = useNotificationCenter(open ? organization?.id : null);
+  const { names } = useNotificationFollows(open ? organization?.id : null);
   const openNotification = useOpenNotification(setRead);
   const alerts = useNotificationAlerts();
 
@@ -124,6 +126,7 @@ export function NotificationsPopover({ trigger }: { trigger: ReactElement }) {
                   key={n.id}
                   n={n}
                   compact
+                  aboutName={n.about_user_id ? names.get(n.about_user_id) : undefined}
                   onOpen={(x) => {
                     void openNotification(x).then((went) => { if (went) setOpen(false); });
                   }}
