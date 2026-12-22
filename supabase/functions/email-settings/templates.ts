@@ -6,6 +6,8 @@
 import type { CadenceVariableContext } from "../_shared/cadence-variables.ts";
 import { fillEmail, previewCustomHtml } from "../_shared/email-send-core.ts";
 import { UNSUBSCRIBE_TOKEN } from "../_shared/email-html.ts";
+// Sem dependências externas: a checagem de descadastro escondido nunca fica de fora por falha de importação.
+import { descadastroEscondidoPorRegra } from "../_shared/email-html-css.ts";
 
 const UNSUB = /\{\{\s*unsubscribe_url\s*\}\}/i;
 const PREFIXOS = new Set(["contact", "opportunity", "owner", "org", "custom"]);
@@ -13,14 +15,46 @@ const PREFIXOS = new Set(["contact", "opportunity", "owner", "org", "custom"]);
 type Json = (body: unknown, status?: number) => Response;
 type Limpeza = { ok: true; html: string; avisos: string[] } | { ok: false; erros: string[]; avisos: string[] };
 
-async function limpar(html: string): Promise<Limpeza | { falhou: true }> {
+/**
+ * Limpa o código da pessoa e faz o inline do CSS. Devolve o código limpo (vai para html_source, é o que o editor
+ * mostra) e o HTML final (vai para html, é o que sai). Se o inline revelar um problema (ex.: link de descadastro
+ * escondido por classe), recusa com o motivo; se só passar do tamanho ou não puder rodar, salva sem o inline e avisa.
+ */
+async function limpar(html: string): Promise<(Limpeza & { source?: string }) | { falhou: true }> {
+  let limparHtmlDoModelo: (h: string) => Limpeza;
   try {
-    const { limparHtmlDoModelo } = await import("../_shared/email-html-sanitize.ts");
-    return limparHtmlDoModelo(html);
+    ({ limparHtmlDoModelo } = await import("../_shared/email-html-sanitize.ts"));
   } catch (e) {
     console.error("[email-settings] limpeza indisponível", String(e));
     return { falhou: true };
   }
+  const r = limparHtmlDoModelo(html);
+  if (!r.ok) return r;
+  let inlineMod: typeof import("../_shared/email-html-inline.ts") | null = null;
+  try { inlineMod = await import("../_shared/email-html-inline.ts"); } catch (e) { console.error("[email-settings] inline indisponível", String(e)); }
+  // Descadastro escondido por uma regra do <style>: vale com ou sem o inline (o inline pode ser pulado).
+  if (descadastroEscondidoPorRegra(r.html)) {
+    return { ok: false, erros: ["O link para sair da lista não pode ficar escondido por uma regra do <style> (tamanho, opacidade ou display zero)."], avisos: r.avisos };
+  }
+  const semInline = (aviso: string) => ({ ok: true as const, html: r.html, source: r.html, avisos: [...r.avisos, aviso] });
+  let inline: { html: string; ignoradas?: number } | { html: null; motivo: string };
+  try {
+    if (!inlineMod) throw new Error("módulo de inline indisponível");
+    inline = inlineMod.inlineCss(r.html);
+  } catch (e) {
+    console.error("[email-settings] inline indisponível", String(e));
+    return semInline("Não foi possível aplicar o CSS nos elementos agora; no Gmail, a fonte e as cores do <style> podem não aparecer.");
+  }
+  if (inline.html === null) return semInline(`${inline.motivo}: no Gmail, a fonte e as cores do <style> podem não aparecer.`);
+  const r2 = limparHtmlDoModelo(inline.html);
+  const ignoradas = inline.ignoradas ?? 0;
+  const avisoIgnoradas = ignoradas ? [`${ignoradas} regra(s) do <style> com seletores complexos (~, +, :nth-child etc.) ficaram só no <style>: valem onde o e-mail aceita <style>, mas não no Gmail.`] : [];
+  if (r2.ok) return { ok: true, html: r2.html, source: r.html, avisos: [...r.avisos, ...avisoIgnoradas] };
+  const tamanho = r2.erros.filter((e) => e.includes("grande demais"));
+  if (tamanho.length === r2.erros.length) {
+    return semInline(`Com o CSS aplicado nos elementos, o HTML passaria de 64 KB (${tamanho[0].replace(/^.*?: /, "")}). Evite regras com * ou muito genéricas; por ora, no Gmail, a fonte e as cores do <style> podem não aparecer.`);
+  }
+  return { ok: false, erros: r2.erros.filter((e) => !e.includes("grande demais")).map((e) => `Com o CSS aplicado: ${e}`), avisos: r.avisos };
 }
 
 /** Avisos que dependem do modelo (não só do HTML): descadastro, marcadores com prefixo desconhecido. */
@@ -50,15 +84,17 @@ export async function saveTemplate(admin: any, orgId: string, me: string | null,
   const c = camposBasicos(body);
   if (c.erros.length) return json({ error: "invalid_template", erros: c.erros, avisos: [] }, 400);
   let html: string | null = null;
+  let source: string | null = null;
   let avisos: string[] = [];
   if (c.html) {
     const r = await limpar(c.html);
     if ("falhou" in r) return json({ error: "sanitizer_unavailable" }, 503);
     if (!r.ok) return json({ error: "html_invalid", erros: r.erros, avisos: r.avisos }, 400);
     html = r.html;
+    source = r.source ?? r.html;
     avisos = [...r.avisos, ...avisosDoModelo(r.html, c.isMarketing)];
   }
-  const row = { name: c.name, subject: c.subject, body: c.text, html, is_marketing: c.isMarketing, updated_at: new Date().toISOString() };
+  const row = { name: c.name, subject: c.subject, body: c.text, html, html_source: source, is_marketing: c.isMarketing, updated_at: new Date().toISOString() };
   const id = typeof body.template_id === "string" && /^[0-9a-f-]{36}$/i.test(body.template_id) ? body.template_id : null;
   const q = id
     ? admin.from("email_templates").update(row).eq("id", id).eq("organization_id", orgId).is("deleted_at", null).select("id").maybeSingle()
@@ -66,7 +102,7 @@ export async function saveTemplate(admin: any, orgId: string, me: string | null,
   const { data, error } = await q;
   if (error) return json({ error: "save_failed" }, 500);
   if (!data) return json({ error: "template_not_found" }, 404);
-  return json({ ok: true, id: data.id, html, avisos });
+  return json({ ok: true, id: data.id, html, html_source: source, avisos });
 }
 
 /** Valores de exemplo para a prévia (campos personalizados aparecem como "exemplo de <campo>"). */

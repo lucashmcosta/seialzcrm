@@ -46,6 +46,8 @@ INSERT INTO organizations VALUES ('00000000-0000-0000-0000-0000000000c7');
 
 \ir ../migrations/20261221120000_email_templates_html.sql
 \ir ../migrations/20261221120000_email_templates_html.sql
+\ir ../migrations/20261221180000_email_templates_html_source.sql
+\ir ../migrations/20261221180000_email_templates_html_source.sql
 
 BEGIN;
 CREATE FUNCTION pg_temp.assert(ok boolean, message text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL: %',message; END IF; END$$;
@@ -81,6 +83,7 @@ SELECT pg_temp.expect_error($q$INSERT INTO email_templates (organization_id, nam
   '%permission denied%', 'navegador não cria com html');
 SELECT pg_temp.expect_error($q$UPDATE email_templates SET html = '<script>x</script>' WHERE name = 'Outro'$q$, '%permission denied%', 'navegador não grava html');
 SELECT pg_temp.expect_error($q$UPDATE email_templates SET id = gen_random_uuid() WHERE name = 'Outro'$q$, '%permission denied%', 'navegador não troca o id');
+SELECT pg_temp.expect_error($q$UPDATE email_templates SET html_source = '<p>x</p>' WHERE name = 'Outro'$q$, '%permission denied%', 'navegador não grava o código-fonte');
 -- quem não é admin continua barrado pela RLS
 SELECT set_config('test.user_id', '00000000-0000-0000-0000-0000000000b1', true);
 SELECT pg_temp.expect_error($q$INSERT INTO email_templates (organization_id, name, subject, body) VALUES ('00000000-0000-0000-0000-0000000000c7','X','A','B')$q$,
@@ -88,7 +91,10 @@ SELECT pg_temp.expect_error($q$INSERT INTO email_templates (organization_id, nam
 RESET ROLE;
 
 -- ===== O servidor (dono da tabela, como o service_role) grava html; limite de 64 KB =====
-UPDATE email_templates SET html = '<p>ok</p>' WHERE name = 'Outro';
+SELECT pg_temp.expect_error($q$UPDATE email_templates SET html_source = '<p>x</p>' WHERE name = 'Outro'$q$, '%html_source_only_with_html%', 'código-fonte sem html é recusado');
+UPDATE email_templates SET html = '<p>ok</p>', html_source = '<p>ok</p>' WHERE name = 'Outro';
+SELECT pg_temp.expect_error($q$UPDATE email_templates SET html_source = repeat('a', 65537) WHERE name = 'Outro'$q$, '%html_source_size%', 'código-fonte acima de 64 KB recusado');
+UPDATE email_templates SET html_source = NULL WHERE name = 'Outro';
 SELECT pg_temp.assert((SELECT html = '<p>ok</p>' FROM email_templates WHERE name = 'Outro'), 'servidor grava html');
 UPDATE email_templates SET html = repeat('a', 65536) WHERE name = 'Outro';
 SELECT pg_temp.expect_error($q$UPDATE email_templates SET html = repeat('a', 65537) WHERE name = 'Outro'$q$, '%email_templates_html_size%', 'acima de 64 KB recusado');
@@ -113,6 +119,10 @@ COMMIT;
 -- ===== Rollback: devolve a função exata e mantém a coluna e a concessão =====
 SELECT CASE WHEN (length(pg_get_functiondef('fn_cadence_prepare_send(uuid)'::regprocedure)) - length(replace(pg_get_functiondef('fn_cadence_prepare_send(uuid)'::regprocedure), 'vale o mais restritivo', ''))) / length('vale o mais restritivo') = 1
   THEN 'migração idempotente: OK' ELSE 'FAIL: trecho injetado mais de uma vez' END AS idempotencia;
+\ir ../rollback/20261221180000_email_templates_html_source_DOWN.sql
+SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname LIKE 'email_templates_html_source%')
+  AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'email_templates' AND column_name = 'html_source')
+  THEN 'DOWN html_source: OK' ELSE 'FAIL: DOWN html_source' END AS down_source;
 \ir ../rollback/20261221120000_email_templates_html_DOWN.sql
 SELECT CASE WHEN position('vale o mais restritivo' in pg_get_functiondef('fn_cadence_prepare_send(uuid)'::regprocedure)) = 0
   THEN 'email_templates_html: OK' ELSE 'FAIL: rollback' END AS resultado;

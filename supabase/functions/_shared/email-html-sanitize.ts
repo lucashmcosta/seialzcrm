@@ -5,6 +5,7 @@
 // que for suspeito é recusado com o motivo, em vez de "consertado" (consertar CSS por texto já montou um </style>
 // novo a partir de um comentário e deixou passar qualquer HTML).
 import sanitizeHtml from "npm:sanitize-html@2.18.2";
+import { descadastroEscondido } from "./email-html-css.ts";
 
 export const MAX_TEMPLATE_HTML_BYTES = 65536;
 
@@ -95,6 +96,9 @@ function* tagsComAtributos(html: string): Generator<{ tag: string; attrs: Record
   }
 }
 
+// Detecção de descadastro escondido: fica no módulo de CSS (sem dependências), compartilhada com o inline.
+export { descadastroEscondido } from "./email-html-css.ts";
+
 export type LimpezaResultado =
   | { ok: true; html: string; avisos: string[] }
   | { ok: false; erros: string[]; avisos: string[] };
@@ -125,7 +129,7 @@ export function limparHtmlDoModelo(entrada: string): LimpezaResultado {
       if (!UNSUB.test(v)) continue;
       if (tag === "a" && nome === "href" && /^\s*\{\{\s*unsubscribe_url\s*\}\}\s*$/i.test(v)) {
         linksComUnsub++;
-        if (/display\s*:\s*none|visibility\s*:\s*hidden|(font-size|max-height|height|max-width|width|opacity)\s*:\s*0*(\.0+)?(?![\d.])/i.test(attrs.style ?? "")) {
+        if (descadastroEscondido(attrs.style ?? "")) {
           erros.push("O link para sair da lista não pode ficar escondido (display:none, visibility:hidden, tamanho ou opacidade zero).");
         }
       }

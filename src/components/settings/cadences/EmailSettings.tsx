@@ -27,7 +27,7 @@ interface Settings {
   inbound_enabled?: boolean; inbound_address?: string | null;
 }
 interface Domain { id: string; name: string; status: string; open_tracking?: boolean | null; click_tracking?: boolean | null; tracking_subdomain?: string | null; records?: Array<{ record: string; name: string; type: string; value: string; status?: string; priority?: number }> }
-interface EmailTemplate { id: string; name: string; subject: string; body: string; is_marketing: boolean; html: string | null }
+interface EmailTemplate { id: string; name: string; subject: string; body: string; is_marketing: boolean; html: string | null; html_source: string | null }
 
 const ERRORS: Record<string, string> = {
   invalid_key_format: 'A chave da Resend começa com re_.',
@@ -75,7 +75,8 @@ function TemplateDialog({ orgId, tpl, onClose, onSaved }: { orgId: string; tpl: 
   const [subject, setSubject] = useState(tpl?.subject ?? '');
   const [body, setBody] = useState(tpl?.body ?? '');
   const [marketing, setMarketing] = useState(tpl?.is_marketing ?? false);
-  const [html, setHtml] = useState(tpl?.html ?? '');
+  // O editor mostra o código da pessoa (sem o CSS copiado nos elementos); o servidor refaz o inline a cada salvamento.
+  const [html, setHtml] = useState(tpl?.html_source ?? tpl?.html ?? '');
   const [showHtml, setShowHtml] = useState(!!tpl?.html);
   const [preview, setPreview] = useState<string | null>(null);
   const [problems, setProblems] = useState<{ erros: string[]; avisos: string[] }>({ erros: [], avisos: [] });
@@ -241,7 +242,7 @@ export function EmailSettings({ section = 'connection' }: { section?: 'connectio
     queryKey: ['email-templates', orgId],
     enabled: !!orgId,
     queryFn: async () => {
-      const { data } = await supabase.from('email_templates' as never).select('id, name, subject, body, is_marketing, html')
+      const { data } = await supabase.from('email_templates' as never).select('id, name, subject, body, is_marketing, html, html_source')
         .eq('organization_id', orgId!).is('deleted_at', null).order('name');
       return (data ?? []) as unknown as EmailTemplate[];
     },
