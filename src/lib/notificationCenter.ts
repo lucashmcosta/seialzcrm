@@ -36,17 +36,23 @@ export function notificationGroup(type: string, fromModule = false): Exclude<Not
   if (fromModule) return 'module';
   const tone = notificationTone(type);
   if (tone === 'task' || tone === 'task_late') return 'task';
-  if (tone === 'opportunity' || tone === 'conversation' || tone === 'alert') return tone;
+  if (tone === 'opportunity' || tone === 'document') return 'opportunity';
+  if (tone === 'conversation' || tone === 'call') return 'conversation';
+  if (tone === 'alert') return tone;
   return 'other';
 }
 
-export type NotificationTone = 'task' | 'task_late' | 'opportunity' | 'alert' | 'conversation' | 'info';
+export type NotificationTone = 'task' | 'task_late' | 'opportunity' | 'document' | 'call' | 'alert' | 'conversation' | 'info';
 
 export function notificationTone(type: string): NotificationTone {
   if (type === 'task_overdue') return 'task_late';
   if (type.startsWith('task_')) return 'task';
   if (type.startsWith('opportunity_')) return 'opportunity';
-  if (type.endsWith('_alert') || type === 'warning') return 'alert';
+  if (type === 'signature_completed') return 'document';
+  if (type === 'call_missed') return 'call';
+  if (type.endsWith('_alert') || type.endsWith('_failed') || type === 'warning' || type === 'compliance_block' || type === 'template_rejected') {
+    return 'alert';
+  }
   if (type === 'thread_assigned' || type === 'bulk_assignment' || type === 'client_portal_chat' || type === 'email_reply') {
     return 'conversation';
   }

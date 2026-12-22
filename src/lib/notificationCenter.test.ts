@@ -9,6 +9,12 @@ describe('notificationTone', () => {
   });
   test('oportunidade e classificação', () => {
     expect(notificationTone('opportunity_won')).toBe('opportunity');
+    expect(notificationTone('signature_completed')).toBe('document');
+    expect(notificationTone('signature_failed')).toBe('alert');
+    expect(notificationTone('scheduled_message_failed')).toBe('alert');
+    expect(notificationTone('call_missed')).toBe('call');
+    expect(notificationTone('template_rejected')).toBe('alert');
+    expect(notificationTone('opportunity_assigned')).toBe('opportunity');
     // avisos de widget não são conhecidos pela central (o widget declara os seus no registry)
     expect(notificationTone('classification_certified_confirmed')).toBe('info');
   });

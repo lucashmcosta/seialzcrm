@@ -1,6 +1,6 @@
 import { formatDistanceToNow } from 'date-fns';
 import {
-  Bell, ChatCircleText, CheckSquare, ClockCountdown, Eye, Trophy, Warning,
+  Bell, ChatCircleText, CheckSquare, ClockCountdown, Eye, PhoneX, Signature, Trophy, Warning,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
@@ -13,6 +13,8 @@ export const NOTIFICATION_TONE: Record<NotificationTone, { icon: Icon; className
   task: { icon: CheckSquare, className: 'bg-primary/10 text-primary' },
   task_late: { icon: ClockCountdown, className: 'bg-destructive/10 text-destructive' },
   opportunity: { icon: Trophy, className: 'bg-success/10 text-success' },
+  document: { icon: Signature, className: 'bg-success/10 text-success' },
+  call: { icon: PhoneX, className: 'bg-destructive/10 text-destructive' },
   alert: { icon: Warning, className: 'bg-warning/10 text-warning' },
   conversation: { icon: ChatCircleText, className: 'bg-primary/10 text-primary' },
   info: { icon: Bell, className: 'bg-muted text-muted-foreground' },
