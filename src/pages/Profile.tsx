@@ -14,7 +14,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { NameInput } from '@/components/NameInput';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
-import { SpinnerGap, UploadSimple } from '@phosphor-icons/react';
+import { Bell, SpinnerGap, UploadSimple } from '@phosphor-icons/react';
+import { Link } from 'react-router-dom';
 
 export default function Profile() {
   const { locale: orgLocale, userProfile, organization, refetch, loading: profileLoading } = useOrganization();
@@ -290,6 +291,22 @@ export default function Profile() {
                     </SelectContent>
                   </Select>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* Notificações: atalho para a tela de preferências (fora de Configurações, que só o admin acessa) */}
+            <Card>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
+                <div>
+                  <p className="font-semibold">{uiText('Notificações')}</p>
+                  <p className="text-sm text-muted-foreground">{uiText('Escolha o que você quer receber')}</p>
+                </div>
+                <Button variant="outline" asChild>
+                  <Link to="/notifications/preferences">
+                    <Bell size={16} className="mr-2" />
+                    {uiText('Configurar notificações')}
+                  </Link>
+                </Button>
               </CardContent>
             </Card>
 

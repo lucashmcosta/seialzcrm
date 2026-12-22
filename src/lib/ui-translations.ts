@@ -1701,3 +1701,32 @@ Object.assign(uiEnglish, {
   'Outros': 'Other',
   'Grupo': 'Group',
 });
+
+// Preferências de notificação
+Object.assign(uiEnglish, {
+  'Preferências de notificação': 'Notification preferences',
+  'Escolha o que chega na sua central. O que você desligar deixa de ser gravado. O push do celular não muda.': 'Choose what reaches your notification center. What you turn off is no longer recorded. Mobile push does not change.',
+  'No navegador (este computador)': 'In the browser (this computer)',
+  'Não foi possível salvar a preferência': 'Could not save the preference',
+  'Não foi possível carregar as preferências. Tente de novo.': 'Could not load the preferences. Try again.',
+  'Escolher o que receber': 'Choose what to receive',
+  'Escolha o que você quer receber': 'Choose what you want to receive',
+  'Configurar notificações': 'Notification settings',
+  'Documentos e assinatura': 'Documents and signatures',
+  'Jurídico': 'Legal',
+  'Administração': 'Administration',
+  'Tarefa atribuída a mim': 'Task assigned to me',
+  'Quando outra pessoa ou uma automação passa uma tarefa para você.': 'When someone else or an automation gives you a task.',
+  'Tarefa vence em 1 hora': 'Task due in 1 hour',
+  'Tarefa atrasada': 'Overdue task',
+  'Oportunidade ganha': 'Opportunity won',
+  'Quando uma oportunidade sua é marcada como ganha.': 'When one of your opportunities is marked as won.',
+  'Classificação do processo': 'Case classification',
+  'Certificação e pedidos de correção da classificação.': 'Certification and correction requests for the classification.',
+  'Conversa transferida para mim': 'Conversation transferred to me',
+  'Resposta por e-mail': 'Email reply',
+  'Quando um cliente responde um e-mail enviado pelo Seialz.': 'When a client replies to an email sent from Seialz.',
+  'Mensagem no chat do App do cliente': 'Message in the client app chat',
+  'Alerta da conta WhatsApp': 'WhatsApp account alert',
+  'Qualidade, limites e bloqueios dos números na Meta.': 'Quality, limits and blocks of the numbers at Meta.',
+});

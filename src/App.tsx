@@ -209,6 +209,7 @@ const OpportunitiesKanban = lazyWithRetry("OpportunitiesKanban", () => import(".
 const OpportunityDetail = lazyWithRetry("OpportunityDetail", () => import("./pages/opportunities/OpportunityDetail"));
 const TasksList = lazyWithRetry("TasksList", () => import("./pages/tasks/TasksList"));
 const NotificationsPage = lazyWithRetry("NotificationsPage", () => import("./pages/notifications/NotificationsPage"));
+const NotificationPreferencesPage = lazyWithRetry("NotificationPreferencesPage", () => import("./pages/notifications/NotificationPreferencesPage"));
 const MessagesList = lazyWithRetry("MessagesList", () => import("./pages/messages/MessagesList"));
 const InboxPage = lazyWithRetry("InboxPage", () => import("./pages/inbox/InboxPage"));
 const ClientPortalChatPage = lazyWithRetry("ClientPortalChatPage", () => import("./pages/inbox/ClientPortalChatPage"));
@@ -682,6 +683,14 @@ const App = () => (
             element={
               <ProtectedRoute>
                 <NotificationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/notifications/preferences"
+            element={
+              <ProtectedRoute>
+                <NotificationPreferencesPage />
               </ProtectedRoute>
             }
           />
