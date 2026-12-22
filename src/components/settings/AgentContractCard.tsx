@@ -1,6 +1,7 @@
 // O agente de IA gera e envia o contrato pela SuvSign (ferramenta send_contract).
 // Liga/desliga a ferramenta no agente e guarda a configuração em tool_settings.send_contract:
-// modelos, responsável quando a oportunidade não tem dono e etapa depois do envio.
+// modelos, responsável quando a oportunidade não tem dono, etapa depois do envio e a mensagem
+// que o agente manda quando a cliente assina ({primeiro_nome} vira o primeiro nome dela).
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText } from '@phosphor-icons/react';
@@ -8,6 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
@@ -27,7 +29,11 @@ interface ContractSettings {
   template_ids?: string[];
   responsible_user_id?: string | null;
   sent_stage_id?: string | null;
+  signed_message?: string | null;
+  [key: string]: unknown;
 }
+
+const SIGNED_MESSAGE_MAX = 1000;
 
 export function AgentContractCard({ organizationId }: { organizationId: string }) {
   const { toast } = useToast();
@@ -36,6 +42,7 @@ export function AgentContractCard({ organizationId }: { organizationId: string }
   const [templateId, setTemplateId] = useState(NONE);
   const [responsible, setResponsible] = useState(NONE);
   const [stage, setStage] = useState(NONE);
+  const [signedMessage, setSignedMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
   const agentQuery = useQuery({
@@ -78,6 +85,7 @@ export function AgentContractCard({ organizationId }: { organizationId: string }
     setTemplateId(saved.template_ids?.[0] ?? NONE);
     setResponsible(saved.responsible_user_id ?? NONE);
     setStage(saved.sent_stage_id ?? NONE);
+    setSignedMessage(typeof saved.signed_message === 'string' ? saved.signed_message : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent?.id, agent?.enabled_tools, agent?.tool_settings]);
 
@@ -94,10 +102,13 @@ export function AgentContractCard({ organizationId }: { organizationId: string }
     setSaving(true);
     const tools = new Set(agent.enabled_tools ?? []);
     if (enabled) tools.add(TOOL); else tools.delete(TOOL);
+    // Mantém as outras opções já gravadas (por exemplo after_signed).
     const settings: ContractSettings = {
+      ...saved,
       template_ids: templateId !== NONE ? [templateId] : [],
       responsible_user_id: responsible !== NONE ? responsible : null,
       sent_stage_id: stage !== NONE ? stage : null,
+      signed_message: signedMessage.trim() ? signedMessage.trim().slice(0, SIGNED_MESSAGE_MAX) : null,
     };
     const { error } = await supabase.from('ai_agents')
       .update({ enabled_tools: [...tools], tool_settings: { ...(agent.tool_settings ?? {}), [TOOL]: settings } } as never)
@@ -164,6 +175,22 @@ export function AgentContractCard({ organizationId }: { organizationId: string }
               {(stagesQuery.data ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
             </SelectContent>
           </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="agent-contract-signed-message">Mensagem quando a cliente assinar</Label>
+          <Textarea
+            id="agent-contract-signed-message"
+            value={signedMessage}
+            maxLength={SIGNED_MESSAGE_MAX}
+            rows={3}
+            placeholder="Contrato assinado, {primeiro_nome}! Em breve a nossa equipe entra em contato."
+            onChange={(e) => setSignedMessage(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Sai uma vez por contrato, logo que a assinatura é confirmada, tanto nos contratos do agente quanto nos da equipe.
+            Use {'{primeiro_nome}'} para o nome da cliente. Fora da janela de 24 h do WhatsApp não sai e fica uma nota na conversa. Em branco, nada é enviado.
+          </p>
         </div>
 
         <div className="flex justify-end">

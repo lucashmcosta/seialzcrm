@@ -5,6 +5,8 @@
 // Organização resolvida SOMENTE por data.operation_id → signature_requests (nunca pelo payload).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { hmacHex, loadV2Credentials, mapOperationStatus, suvsignFetch, timingSafeEqualHex } from "../_shared/suvsign-v2.ts";
+import { dispatchWhatsAppSend } from "../_shared/dispatch-whatsapp-send.ts";
+import { thankAfterSigned } from "../_shared/agent-signed-message.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -65,11 +67,14 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Contrato que o agente de IA enviou: assinado → oportunidade ganha e conversa para a equipe.
-  // O enviado por uma pessoa segue como antes (quem move é ela). Idempotente: só oportunidade aberta.
-  if (r.created_via === "ai_agent") {
-    const { data: fresh } = await admin.from("signature_requests").select("status").eq("id", r.id).maybeSingle();
-    if (fresh?.status === "completed") await winAfterAgentContract(admin, r);
+  const { data: fresh } = await admin.from("signature_requests").select("status, completed_at").eq("id", r.id).maybeSingle();
+  if (fresh?.status === "completed") {
+    // Agradecimento configurado no agente, para contrato do agente ou da equipe. Sai antes da
+    // passagem para a equipe, ainda como mensagem do agente.
+    await sendSignedThanks(admin, r, fresh.completed_at);
+    // Contrato que o agente de IA enviou: assinado → oportunidade ganha e conversa para a equipe.
+    // O enviado por uma pessoa segue como antes (quem move é ela). Idempotente: só oportunidade aberta.
+    if (r.created_via === "ai_agent") await winAfterAgentContract(admin, r);
   }
 
   if (!seen) {
@@ -152,6 +157,72 @@ async function keepsAgentUntilWon(admin: Any, agentId: string | null): Promise<b
   if (!agentId) return false;
   const { data } = await admin.from("ai_agents").select("tool_settings").eq("id", agentId).maybeSingle();
   return data?.tool_settings?.send_contract?.after_signed === "keep_agent_until_won";
+}
+
+/** Assinatura antiga que recebe evento atrasado não ganha agradecimento. */
+const SIGNED_THANKS_MAX_AGE_MS = 6 * 3600 * 1000;
+
+/**
+ * Mensagem de agradecimento (tool_settings.send_contract.signed_message), uma vez por contrato.
+ * Vale para contrato do agente e da equipe: usa o agente da conversa mais recente do contato
+ * ou, se ela não tem agente, o agente SDR da organização (o mesmo que o cartão de configuração edita).
+ */
+async function sendSignedThanks(admin: Any, r: Any, completedAt: string | null) {
+  if (!r.contact_id) return;
+  const done = completedAt ? Date.parse(completedAt) : NaN;
+  if (Number.isFinite(done) && Date.now() - done > SIGNED_THANKS_MAX_AGE_MS) return;
+  const { data: thread } = await admin.from("message_threads").select("id, ai_agent_id")
+    .eq("organization_id", r.organization_id).eq("contact_id", r.contact_id)
+    .order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  if (!thread?.id) return;
+  const agentQuery = admin.from("ai_agents").select("id, name, tool_settings").eq("organization_id", r.organization_id);
+  const { data: agent } = thread.ai_agent_id
+    ? await agentQuery.eq("id", thread.ai_agent_id).maybeSingle()
+    : await agentQuery.eq("agent_type", "sdr").order("is_enabled", { ascending: false })
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!agent?.id) return;
+  const key = `suvsign_v2:${r.id}:signed_thanks`;
+  const result = await thankAfterSigned({
+    toolSettings: agent?.tool_settings,
+    claim: async () => {
+      // Índice único (organization_id, source_external_id): o segundo evento da mesma assinatura não passa.
+      const { error } = await admin.from("activities").insert({
+        organization_id: r.organization_id, opportunity_id: r.opportunity_id, contact_id: r.contact_id,
+        activity_type: "system", title: "Agradecimento pela assinatura enviado", source_external_id: key,
+      });
+      if (error && error.code !== "23505") throw new Error(`trava do agradecimento: ${error.message}`);
+      return !error;
+    },
+    contactName: async () => {
+      const { data } = await admin.from("contacts").select("full_name")
+        .eq("id", r.contact_id).eq("organization_id", r.organization_id).maybeSingle();
+      return data?.full_name;
+    },
+    lastInboundAt: async () => {
+      const { data } = await admin.from("messages").select("sent_at")
+        .eq("thread_id", thread.id).eq("direction", "inbound").is("deleted_at", null)
+        .order("sent_at", { ascending: false }).limit(1).maybeSingle();
+      return data?.sent_at ?? null;
+    },
+    send: async (message) => {
+      const res = await dispatchWhatsAppSend({
+        organizationId: r.organization_id, contactId: r.contact_id, threadId: thread.id,
+        message, isAgentMessage: true, agentId: agent.id, senderName: agent.name,
+      }, { supabase: admin });
+      const ok = !res.error && res.data?.success === true;
+      return ok ? { ok } : { ok, error: String(res.error?.message ?? "envio recusado").slice(0, 300) };
+    },
+    notSent: async (why) => {
+      await admin.from("activities").update({ title: "Agradecimento pela assinatura não enviado", body: why })
+        .eq("organization_id", r.organization_id).eq("source_external_id", key);
+      await admin.from("messages").insert({
+        organization_id: r.organization_id, thread_id: thread.id, direction: "internal", is_internal_note: true,
+        sender_type: "system", sender_agent_id: agent.id, sent_at: new Date().toISOString(),
+        content: `O agradecimento pela assinatura não foi enviado (${why}). Se fizer sentido, mande pela conversa.`,
+      });
+    },
+  });
+  if (result === "failed" || result === "outside_window") console.warn("[suvsign-v2-webhook] agradecimento não enviado", { request: r.id, result });
 }
 
 /** Dia de hoje em Brasília (AAAA-MM-DD). */
