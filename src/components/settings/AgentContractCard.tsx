@@ -188,7 +188,7 @@ export function AgentContractCard({ organizationId }: { organizationId: string }
             onChange={(e) => setSignedMessage(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            O agente manda uma vez, logo que a assinatura é confirmada, antes de passar a conversa para a equipe.
+            Sai uma vez por contrato, logo que a assinatura é confirmada, tanto nos contratos do agente quanto nos da equipe.
             Use {'{primeiro_nome}'} para o nome da cliente. Fora da janela de 24 h do WhatsApp não sai e fica uma nota na conversa. Em branco, nada é enviado.
           </p>
         </div>
