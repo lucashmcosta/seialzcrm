@@ -28,6 +28,7 @@ Layout / MobileLayout
 ├── /opportunities/:id
 ├── /tasks
 ├── /notifications   (central de notificações do usuário: "Ver todas"; o item do menu abre a prévia)
+│   └── /notifications/preferences   (preferências de notificação; também por Meu Perfil)
 ├── /widgets         (catálogo global de widgets)
 ├── /messages        (legacy)
 ├── /inbox           (Inbox v2 — feature-flag)

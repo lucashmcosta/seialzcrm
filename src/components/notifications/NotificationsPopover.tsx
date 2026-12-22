@@ -1,8 +1,8 @@
 import { useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Bell, CheckCircle, GearSix } from '@phosphor-icons/react';
+import { ArrowRight, Bell, CheckCircle, GearSix, SlidersHorizontal } from '@phosphor-icons/react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useOrganization } from '@/hooks/useOrganization';
@@ -83,6 +83,11 @@ export function NotificationsPopover({ trigger }: { trigger: ReactElement }) {
                 <p className="px-2 pb-1.5 pt-1 text-xs text-muted-foreground">
                   {uiText('Funciona com o Seialz aberto em alguma aba.')}
                 </p>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => { setOpen(false); navigate('/notifications/preferences'); }}>
+                  <SlidersHorizontal size={16} className="mr-2" />
+                  {uiText('Escolher o que receber')}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

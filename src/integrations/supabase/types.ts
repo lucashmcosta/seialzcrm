@@ -11476,6 +11476,87 @@ export type Database = {
           },
         ]
       }
+      notification_preferences: {
+        Row: {
+          enabled: boolean
+          organization_id: string
+          type_key: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled: boolean
+          organization_id: string
+          type_key: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          enabled?: boolean
+          organization_id?: string
+          type_key?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_preferences_type_key_fkey"
+            columns: ["type_key"]
+            isOneToOne: false
+            referencedRelation: "notification_types"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "notification_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_types: {
+        Row: {
+          audience: string
+          codes: string[]
+          default_enabled: boolean
+          description: string | null
+          group_key: string
+          key: string
+          label: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          audience?: string
+          codes: string[]
+          default_enabled: boolean
+          description?: string | null
+          group_key: string
+          key: string
+          label: string
+          sort_order: number
+        }
+        Update: {
+          audience?: string
+          codes?: string[]
+          default_enabled?: boolean
+          description?: string | null
+          group_key?: string
+          key?: string
+          label?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           body: string | null
@@ -19712,6 +19793,14 @@ export type Database = {
         Args: { _org: string; _scope: string }
         Returns: number
       }
+      fn_notification_audience_ok_v1: {
+        Args: { _audience: string; _organization_id: string }
+        Returns: boolean
+      }
+      fn_notification_enabled_v1: {
+        Args: { _organization_id: string; _type: string; _user_id: string }
+        Returns: boolean
+      }
       fn_notify_tasks_due_v1: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -20508,6 +20597,22 @@ export type Database = {
       }
       normalize_identity_digits: { Args: { _value: string }; Returns: string }
       normalize_phone_br: { Args: { phone_input: string }; Returns: string }
+      notification_preferences_list_v1: {
+        Args: { _organization_id: string }
+        Returns: {
+          default_enabled: boolean
+          description: string
+          enabled: boolean
+          group_key: string
+          key: string
+          label: string
+          sort_order: number
+        }[]
+      }
+      notification_preferences_set_v1: {
+        Args: { _enabled: boolean; _key: string; _organization_id: string }
+        Returns: undefined
+      }
       notifications_center_list_v1: {
         Args: { _limit?: number; _organization_id: string }
         Returns: {
@@ -20576,6 +20681,7 @@ export type Database = {
       }
       pc_discard_draft: { Args: { _org: string }; Returns: boolean }
       pc_has_flag: { Args: { _org: string; _path: string[] }; Returns: boolean }
+      pc_pending_corrections: { Args: { _org: string }; Returns: Json }
       pc_pode_ver_outros: { Args: { _org: string }; Returns: boolean }
       pc_publish_calibration: {
         Args: {
