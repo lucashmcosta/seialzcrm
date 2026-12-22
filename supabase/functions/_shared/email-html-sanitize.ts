@@ -102,7 +102,12 @@ function* tagsComAtributos(html: string): Generator<{ tag: string; attrs: Record
  */
 export function descadastroEscondido(style: string): boolean {
   const s = style.replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase();
-  if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*-/.test(s)) return true;
+  if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*-|transform\s*:[^;]*scale\(\s*0*\.?0*\s*[,)]|color\s*:\s*transparent|text-indent\s*:\s*-\d{3,}|(left|top)\s*:\s*-\d{4,}/.test(s)) return true;
+  // Pisos (não só zero): letra minúscula ou quase transparente também esconde.
+  const fs = /(?:^|;)\s*font-size\s*:\s*([0-9.]+(?:e[+-]?\d+)?)px/.exec(s);
+  if (fs && Number(fs[1]) < 6) return true;
+  const op = /(?:^|;)\s*opacity\s*:\s*([0-9.]+(?:e[+-]?\d+)?)\s*(!\s*important)?\s*(;|$)/.exec(s);
+  if (op && Number(op[1]) < 0.2) return true;
   return /(?:^|;)\s*(font-size|max-height|height|max-width|width|opacity)\s*:\s*[+-]?(0+\.?0*|\.0+)(e[+-]?\d+)?[a-z%]*\s*(!\s*important)?\s*(;|$)/.test(s)
     || /(?:^|;)\s*(font-size|max-height|height|max-width|width)\s*:\s*calc\(\s*[+-]?0*\.?0*[a-z%]*\s*\)/.test(s);
 }

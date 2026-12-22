@@ -111,7 +111,7 @@ Deno.test("save_template grava html_source (código limpo) e html (com o inline)
 Deno.test("auditoria: descadastro escondido por classe é recusado (o inline revela e não é descartado)", async () => {
   const r = await salvarNaEdge(`<html><head><style>.u{font-size:0}</style></head><body><p>x</p><a class="u" href="{{unsubscribe_url}}">Sair</a></body></html>`);
   assertEquals(r.status, 400);
-  assert(r.body.erros.some((e: string) => e.startsWith("Com o CSS aplicado:") && e.includes("escondido")));
+  assert(r.body.erros.some((e: string) => e.includes("escondido")));
   assertEquals(r.gravado, null);
 });
 
@@ -128,4 +128,54 @@ Deno.test("sem HTML, html e html_source ficam nulos", async () => {
   const r = await salvarNaEdge("   ");
   assertEquals(r.status, 200);
   assertEquals([r.gravado!.html, r.gravado!.html_source], [null, null]);
+});
+
+// ===== Reauditoria: CPU (cada caso levava de 0,7 s a mais de 150 s) e descadastro com o inline pulado =====
+const rapido = (nome: string, html: string) => {
+  const r = limparHtmlDoModelo(html);
+  const t0 = performance.now();
+  if (r.ok) inlineCss(r.html);
+  const ms = performance.now() - t0;
+  assert(ms < 400, `${nome}: ${ms.toFixed(0)} ms`);
+};
+Deno.test("reauditoria: CSS patológico não custa segundos (só regras simples são aplicadas)", () => {
+  const divs = (n: number) => "<div>".repeat(n) + "x" + "</div>".repeat(n);
+  rapido("60 KB sem chaves", `<html><head><style>${"a ".repeat(30000)}</style></head><body><p>x</p></body></html>`);
+  rapido("cadeias de 40 partes", `<html><head><style>${Array.from({ length: 30 }, (_, i) => "div ".repeat(40) + `.k${i}{color:red}`).join(" ")}</style></head><body>${divs(1500)}</body></html>`);
+  const muitos = "<b class='n'>x</b>" + "<b>y</b>".repeat(8500);
+  rapido("nth-last-of-type", `<html><head><style>${Array.from({ length: 5 }, (_, i) => `i:nth-last-of-type(${i + 2}n){color:red}`).join(" ")}</style></head><body>${muitos}</body></html>`);
+  rapido("irmãos ~", `<html><head><style>${Array.from({ length: 5 }, (_, i) => `.n ~ b ~ b ~ b.q${i}{color:red}`).join(" ")}</style></head><body>${muitos}</body></html>`);
+  rapido("nth-child", `<html><head><style>b:nth-child(2n){color:red} b:nth-child(3n){color:blue}</style></head><body>${muitos}</body></html>`);
+});
+
+Deno.test("reauditoria: regras complexas ficam só no <style>, com aviso; as simples são aplicadas", async () => {
+  const r = await salvarNaEdge(`<html><head><style>p{color:#111} .a ~ .b{color:red} td:nth-child(2){color:blue}</style></head><body><p class="a">x</p><p class="b">y</p></body></html>`);
+  assertEquals(r.status, 200);
+  assert(String(r.gravado!.html).includes('<p class="a" style="color: #111;">x</p>'), String(r.gravado!.html));
+  assert(String(r.gravado!.html).includes(".a ~ .b{color:red}"), "a regra complexa continua no <style>");
+  assert(r.body.avisos.some((a: string) => a.includes("2 regra(s)")), JSON.stringify(r.body.avisos));
+});
+
+Deno.test("reauditoria: descadastro escondido por classe é recusado mesmo quando o inline é pulado", async () => {
+  const regras = Array.from({ length: 110 }, (_, i) => `.k${i} i{color:#${100 + i}}`).join(" ");
+  const r = await salvarNaEdge(`<html><head><style>.u{font-size:0} ${regras}</style></head><body>${"<i>x</i>".repeat(1000)}<a class="u" href="{{unsubscribe_url}}">Sair</a></body></html>`);
+  assertEquals(r.status, 400);
+  assertEquals(r.gravado, null);
+  // também por id, por "a", dentro de @media e com piso (letra de 2px)
+  for (const css of ["#sair{opacity:0}", "a{display:none}", "@media (max-width:600px){.u{visibility:hidden}}", ".u{font-size:2px}"]) {
+    const x = await salvarNaEdge(`<html><head><style>${css}</style></head><body><a class="u" id="sair" href="{{unsubscribe_url}}">Sair</a></body></html>`);
+    assertEquals(x.status, 400, css);
+  }
+  // uma regra que esconde outra coisa não atrapalha
+  const ok = await salvarNaEdge(`<html><head><style>.pre{display:none}</style></head><body><span class="pre">x</span><a class="u" href="{{unsubscribe_url}}">Sair</a></body></html>`);
+  assertEquals(ok.status, 200);
+});
+
+Deno.test("reauditoria: código que já traz o contêiner (ex.: colado da versão final) não ganha outro", () => {
+  const uma = salvar(TESTE()).html;
+  const r = limparHtmlDoModelo(uma);
+  if (!r.ok) throw new Error();
+  const i = inlineCss(r.html);
+  assert(i.html !== null);
+  assertEquals(i.html.split('class="seialz-corpo"').length - 1, 1);
 });

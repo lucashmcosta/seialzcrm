@@ -28,18 +28,26 @@ async function limpar(html: string): Promise<(Limpeza & { source?: string }) | {
   }
   const r = limparHtmlDoModelo(html);
   if (!r.ok) return r;
+  let inlineMod: typeof import("../_shared/email-html-inline.ts") | null = null;
+  try { inlineMod = await import("../_shared/email-html-inline.ts"); } catch (e) { console.error("[email-settings] inline indisponível", String(e)); }
+  // Descadastro escondido por uma regra do <style>: vale com ou sem o inline (o inline pode ser pulado).
+  if (inlineMod?.descadastroEscondidoPorRegra(r.html)) {
+    return { ok: false, erros: ["O link para sair da lista não pode ficar escondido por uma regra do <style> (tamanho, opacidade ou display zero)."], avisos: r.avisos };
+  }
   const semInline = (aviso: string) => ({ ok: true as const, html: r.html, source: r.html, avisos: [...r.avisos, aviso] });
-  let inline: { html: string } | { html: null; motivo: string };
+  let inline: { html: string; ignoradas?: number } | { html: null; motivo: string };
   try {
-    const { inlineCss } = await import("../_shared/email-html-inline.ts");
-    inline = inlineCss(r.html);
+    if (!inlineMod) throw new Error("módulo de inline indisponível");
+    inline = inlineMod.inlineCss(r.html);
   } catch (e) {
     console.error("[email-settings] inline indisponível", String(e));
     return semInline("Não foi possível aplicar o CSS nos elementos agora; no Gmail, a fonte e as cores do <style> podem não aparecer.");
   }
   if (inline.html === null) return semInline(`${inline.motivo}: no Gmail, a fonte e as cores do <style> podem não aparecer.`);
   const r2 = limparHtmlDoModelo(inline.html);
-  if (r2.ok) return { ok: true, html: r2.html, source: r.html, avisos: r.avisos };
+  const ignoradas = inline.ignoradas ?? 0;
+  const avisoIgnoradas = ignoradas ? [`${ignoradas} regra(s) do <style> com seletores complexos (~, +, :nth-child etc.) ficaram só no <style>: valem onde o e-mail aceita <style>, mas não no Gmail.`] : [];
+  if (r2.ok) return { ok: true, html: r2.html, source: r.html, avisos: [...r.avisos, ...avisoIgnoradas] };
   const tamanho = r2.erros.filter((e) => e.includes("grande demais"));
   if (tamanho.length === r2.erros.length) {
     return semInline(`Com o CSS aplicado nos elementos, o HTML passaria de 64 KB (${tamanho[0].replace(/^.*?: /, "")}). Evite regras com * ou muito genéricas; por ora, no Gmail, a fonte e as cores do <style> podem não aparecer.`);

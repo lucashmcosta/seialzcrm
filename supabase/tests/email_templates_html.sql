@@ -119,6 +119,9 @@ COMMIT;
 -- ===== Rollback: devolve a função exata e mantém a coluna e a concessão =====
 SELECT CASE WHEN (length(pg_get_functiondef('fn_cadence_prepare_send(uuid)'::regprocedure)) - length(replace(pg_get_functiondef('fn_cadence_prepare_send(uuid)'::regprocedure), 'vale o mais restritivo', ''))) / length('vale o mais restritivo') = 1
   THEN 'migração idempotente: OK' ELSE 'FAIL: trecho injetado mais de uma vez' END AS idempotencia;
+\ir ../rollback/20261221180000_email_templates_html_source_DOWN.sql
+SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'email_templates' AND column_name = 'html_source')
+  THEN 'DOWN html_source: OK' ELSE 'FAIL: DOWN html_source' END AS down_source;
 \ir ../rollback/20261221120000_email_templates_html_DOWN.sql
 SELECT CASE WHEN position('vale o mais restritivo' in pg_get_functiondef('fn_cadence_prepare_send(uuid)'::regprocedure)) = 0
   THEN 'email_templates_html: OK' ELSE 'FAIL: rollback' END AS resultado;
