@@ -27,7 +27,7 @@ Layout / MobileLayout
 ├── /opportunities   (Kanban)
 ├── /opportunities/:id
 ├── /tasks
-├── /notifications   (central de notificações do usuário)
+├── /notifications   (central de notificações do usuário: "Ver todas"; o item do menu abre a prévia)
 ├── /widgets         (catálogo global de widgets)
 ├── /messages        (legacy)
 ├── /inbox           (Inbox v2 — feature-flag)

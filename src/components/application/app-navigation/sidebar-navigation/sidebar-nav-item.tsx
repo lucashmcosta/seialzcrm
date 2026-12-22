@@ -37,19 +37,17 @@ export const SidebarNavItem = ({ item, isSubItem = false, collapsed = false }: S
     return <span className="ml-auto">{item.badge}</span>;
   };
 
-  const link = (
-    <Link
-      to={item.href}
-      aria-label={collapsed ? item.label : undefined}
-      className={cn(
-        "group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-        collapsed && "justify-center px-0",
-        isSubItem && !collapsed && "pl-10",
-        isActive
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-      )}
-    >
+  const className = cn(
+    "group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+    collapsed && "justify-center px-0",
+    isSubItem && !collapsed && "pl-10",
+    isActive
+      ? "bg-accent text-accent-foreground"
+      : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+  );
+
+  const content = (
+    <>
       {isActive && (
         <motion.div
           layoutId="activeIndicator"
@@ -72,6 +70,26 @@ export const SidebarNavItem = ({ item, isSubItem = false, collapsed = false }: S
       {!collapsed && <span className="truncate">{item.label}</span>}
 
       {renderBadge()}
+    </>
+  );
+
+  // Item que abre algo no lugar (ex.: prévia de notificações): botão, sem navegar.
+  if (item.wrap) {
+    return item.wrap(
+      <button
+        type="button"
+        aria-label={collapsed ? item.label : undefined}
+        title={collapsed ? item.label : undefined}
+        className={cn(className, "w-full text-left")}
+      >
+        {content}
+      </button>,
+    );
+  }
+
+  const link = (
+    <Link to={item.href} aria-label={collapsed ? item.label : undefined} className={className}>
+      {content}
     </Link>
   );
 

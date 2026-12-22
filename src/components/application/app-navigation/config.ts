@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 
 export interface NavItemType {
   label: string;
@@ -6,6 +6,8 @@ export interface NavItemType {
   icon: ComponentType<{ size?: number | string; weight?: string; className?: string }>;
   badge?: number | ReactNode;
   items?: NavItemType[];
+  /** O item vira botão (não navega) e é entregue a quem o envolve, ex.: gatilho de um popover. */
+  wrap?: (trigger: ReactElement) => ReactNode;
 }
 
 export interface SidebarNavigationProps {

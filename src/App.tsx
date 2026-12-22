@@ -11,6 +11,7 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider, useAuthContext } from "@/contexts/AuthContext";
 import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { WidgetWorkspaceRoot } from "@/widgets/workspace/WidgetWorkspaceProvider";
+import { NotificationsLive } from "@/components/notifications/NotificationsLive";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { PageLoader } from "./components/common/PageLoader";
 import { SiteI18nProvider } from "@/i18n/SiteI18nProvider";
@@ -409,6 +410,7 @@ const App = () => (
         <TelephonyProvider>
         <ThemeProvider>
         <GlobalCallHandler />
+        <NotificationsLive />
         <WidgetWorkspaceRoot>
         <Suspense fallback={<PageLoader />}>
         <Routes>

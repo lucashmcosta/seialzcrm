@@ -16,6 +16,7 @@
 - A central (`/notifications`) lê só pelas RPCs `notifications_center_list_v1`, `notifications_center_unread_count_v1` e `notifications_center_mark_all_read_v1`. Elas excluem os tipos de conversa (`whatsapp_message`, `new_message`, `handoff`) e o que tem mais de 30 dias. Índice parcial `idx_notifications_center` com o mesmo predicado.
 - `task_due_notifications`: registro dos lembretes de prazo já enviados (chave: tarefa, tipo, prazo). Tarefa adiada avisa de novo. Só service_role.
 - Cron `notify-tasks-due` (5 em 5 min) → `fn_notify_tasks_due_v1()`: `task_due_soon` (vence na próxima hora) e `task_overdue` (venceu nas últimas 24h) para o responsável.
+- `notifications` está na publicação `supabase_realtime`: o front assina só INSERT com `user_id=eq.<usuário>` (`NotificationsLive`), e a RLS vale também no Realtime.
 - O push do app (`push_delivery_jobs` → `push-dispatch`) é outro caminho e não lê `notifications`.
 
 RLS padrão. 3 policies em `tasks`, 5 em `scheduled_messages`.
