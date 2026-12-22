@@ -5,6 +5,7 @@
 // que for suspeito é recusado com o motivo, em vez de "consertado" (consertar CSS por texto já montou um </style>
 // novo a partir de um comentário e deixou passar qualquer HTML).
 import sanitizeHtml from "npm:sanitize-html@2.18.2";
+import { descadastroEscondido } from "./email-html-css.ts";
 
 export const MAX_TEMPLATE_HTML_BYTES = 65536;
 
@@ -95,22 +96,8 @@ function* tagsComAtributos(html: string): Generator<{ tag: string; attrs: Record
   }
 }
 
-/**
- * Estilo que esconde o link de descadastro (barreira de boa-fé: uma classe no <style> é pega depois do inline do
- * CSS, mas um <div> escondido em volta não). Comentários saem antes; zero com qualquer unidade, sinal ou expoente;
- * opacidade negativa também é invisível.
- */
-export function descadastroEscondido(style: string): boolean {
-  const s = style.replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase();
-  if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*-|transform\s*:[^;]*scale\(\s*0*\.?0*\s*[,)]|color\s*:\s*transparent|text-indent\s*:\s*-\d{3,}|(left|top)\s*:\s*-\d{4,}/.test(s)) return true;
-  // Pisos (não só zero): letra minúscula ou quase transparente também esconde.
-  const fs = /(?:^|;)\s*font-size\s*:\s*([0-9.]+(?:e[+-]?\d+)?)px/.exec(s);
-  if (fs && Number(fs[1]) < 6) return true;
-  const op = /(?:^|;)\s*opacity\s*:\s*([0-9.]+(?:e[+-]?\d+)?)\s*(!\s*important)?\s*(;|$)/.exec(s);
-  if (op && Number(op[1]) < 0.2) return true;
-  return /(?:^|;)\s*(font-size|max-height|height|max-width|width|opacity)\s*:\s*[+-]?(0+\.?0*|\.0+)(e[+-]?\d+)?[a-z%]*\s*(!\s*important)?\s*(;|$)/.test(s)
-    || /(?:^|;)\s*(font-size|max-height|height|max-width|width)\s*:\s*calc\(\s*[+-]?0*\.?0*[a-z%]*\s*\)/.test(s);
-}
+// Detecção de descadastro escondido: fica no módulo de CSS (sem dependências), compartilhada com o inline.
+export { descadastroEscondido } from "./email-html-css.ts";
 
 export type LimpezaResultado =
   | { ok: true; html: string; avisos: string[] }

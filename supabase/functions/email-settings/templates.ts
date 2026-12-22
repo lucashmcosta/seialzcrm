@@ -6,6 +6,8 @@
 import type { CadenceVariableContext } from "../_shared/cadence-variables.ts";
 import { fillEmail, previewCustomHtml } from "../_shared/email-send-core.ts";
 import { UNSUBSCRIBE_TOKEN } from "../_shared/email-html.ts";
+// Sem dependências externas: a checagem de descadastro escondido nunca fica de fora por falha de importação.
+import { descadastroEscondidoPorRegra } from "../_shared/email-html-css.ts";
 
 const UNSUB = /\{\{\s*unsubscribe_url\s*\}\}/i;
 const PREFIXOS = new Set(["contact", "opportunity", "owner", "org", "custom"]);
@@ -31,7 +33,7 @@ async function limpar(html: string): Promise<(Limpeza & { source?: string }) | {
   let inlineMod: typeof import("../_shared/email-html-inline.ts") | null = null;
   try { inlineMod = await import("../_shared/email-html-inline.ts"); } catch (e) { console.error("[email-settings] inline indisponível", String(e)); }
   // Descadastro escondido por uma regra do <style>: vale com ou sem o inline (o inline pode ser pulado).
-  if (inlineMod?.descadastroEscondidoPorRegra(r.html)) {
+  if (descadastroEscondidoPorRegra(r.html)) {
     return { ok: false, erros: ["O link para sair da lista não pode ficar escondido por uma regra do <style> (tamanho, opacidade ou display zero)."], avisos: r.avisos };
   }
   const semInline = (aviso: string) => ({ ok: true as const, html: r.html, source: r.html, avisos: [...r.avisos, aviso] });

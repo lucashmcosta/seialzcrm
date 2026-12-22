@@ -149,9 +149,10 @@ Deno.test("reauditoria: CSS patológico não custa segundos (só regras simples 
 });
 
 Deno.test("reauditoria: regras complexas ficam só no <style>, com aviso; as simples são aplicadas", async () => {
-  const r = await salvarNaEdge(`<html><head><style>p{color:#111} .a ~ .b{color:red} td:nth-child(2){color:blue}</style></head><body><p class="a">x</p><p class="b">y</p></body></html>`);
+  const r = await salvarNaEdge(`<html><head><style>p{color:#111;font-size:15px} .a ~ .b{color:red} td:nth-child(2){color:blue}</style></head><body><p class="a">x</p><p class="b">y</p></body></html>`);
   assertEquals(r.status, 200);
-  assert(String(r.gravado!.html).includes('<p class="a" style="color: #111;">x</p>'), String(r.gravado!.html));
+  // font-size é copiado; color não (uma regra complexa também declara color e precisa continuar ganhando)
+  assert(String(r.gravado!.html).includes('<p class="a" style="font-size: 15px;">x</p>'), String(r.gravado!.html));
   assert(String(r.gravado!.html).includes(".a ~ .b{color:red}"), "a regra complexa continua no <style>");
   assert(r.body.avisos.some((a: string) => a.includes("2 regra(s)")), JSON.stringify(r.body.avisos));
 });
@@ -178,4 +179,47 @@ Deno.test("reauditoria: código que já traz o contêiner (ex.: colado da versã
   const i = inlineCss(r.html);
   assert(i.html !== null);
   assertEquals(i.html.split('class="seialz-corpo"').length - 1, 1);
+});
+
+// ===== Auditoria final =====
+Deno.test("auditoria final: regra complexa continua ganhando da simples (cascata)", () => {
+  for (const [css, corpo, nao] of [
+    ["td{color:#333} tr:first-child td{font-weight:bold;color:#000}", "<table><tr><td>a</td></tr></table>", "color: #333"],
+    ["a{color:#06c} .footer a:not(.x){color:#999}", '<p class="footer"><a href="https://x.com">l</a></p>', "color: #06c"],
+  ]) {
+    const { html } = salvar(`<html><head><style>${css}</style></head><body>${corpo}</body></html>`);
+    assertFalse(html.includes(nao), `${css} → ${html}`);
+  }
+});
+
+Deno.test("auditoria final: declarações enormes não estouram CPU nem memória (pula com aviso)", async () => {
+  for (const css of [`*{font-family:"${"a".repeat(20000)}"}`, `*{${Array.from({ length: 2500 }, (_, i) => `--v${i}:0`).join(";")}}`]) {
+    const t0 = performance.now();
+    const r = await salvarNaEdge(`<html><head><style>${css}</style></head><body>${"<b>y</b>".repeat(5000)}</body></html>`);
+    assert(performance.now() - t0 < 1500, `${(performance.now() - t0).toFixed(0)} ms`);
+    assert(r.status === 200 || r.status === 400);
+  }
+});
+
+Deno.test("auditoria final: background-color/border-color transparent não é descadastro escondido", async () => {
+  for (const css of ["a{background-color:transparent}", ".u{border-color:transparent;color:#333}"]) {
+    const r = await salvarNaEdge(`<html><head><style>${css}</style></head><body><a class="u" href="{{unsubscribe_url}}">Sair</a></body></html>`);
+    assertEquals(r.status, 200, css);
+  }
+});
+
+Deno.test("auditoria final: mais formas de esconder o descadastro são recusadas", async () => {
+  for (const css of [".u{ /* } */ display:none }", ":link{display:none}", "*:not(p){display:none}", "[href*=unsub]{display:none}",
+    ".u{font-size:1pt}", ".u{opacity:5%}", ".u{transform:scaleX(0)}", ".u{font-size:0.2em}"]) {
+    const r = await salvarNaEdge(`<html><head><style>${css}</style></head><body><a class="u" href="{{unsubscribe_url}}">Sair</a></body></html>`);
+    assertEquals(r.status, 400, css);
+  }
+});
+
+Deno.test("auditoria final: CSS aninhado e @import sem aspas não desalinham as regras", () => {
+  const { html } = salvar(`<html><head><style>@media(max-width:600px){ .x{color:red; .y{} } .t{display:none} } .z{color:#123}</style></head><body><p class="t">t</p><p class="z">z</p></body></html>`);
+  assertFalse(html.includes('style="display: none'), "o .t do @media não vai para o elemento");
+  assert(html.includes('<p class="z" style="color: #123;">z</p>'), html);
+  const imp = salvar(`<html><head><style>@import url(https://fonts.googleapis.com/css2?family=Lora:wght@400;700&display=swap); body{font-family:Lora,Georgia,serif}</style></head><body><p>x</p></body></html>`);
+  assert(imp.html.includes('class="seialz-corpo" style="font-family: Lora,Georgia,serif;"'), imp.html);
 });
