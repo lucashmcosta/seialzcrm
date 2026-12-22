@@ -1682,3 +1682,22 @@ Object.assign(uiEnglish, {
   'Não foi possível marcar como lidas': 'Could not mark as read',
   'A tarefa não existe mais ou você não tem acesso a ela.': 'The task no longer exists or you do not have access to it.',
 });
+
+// Central de notificações: prévia no menu, aviso e som no navegador
+Object.assign(uiEnglish, {
+  'Aviso e som': 'Alerts and sound',
+  'Aviso e som neste computador': 'Alerts and sound on this computer',
+  'Mostrar aviso na tela do computador': 'Show alerts on this computer',
+  'Bloqueado no navegador. Libere nas configurações do site.': 'Blocked by the browser. Allow it in the site settings.',
+  'Este navegador não mostra avisos.': 'This browser does not show alerts.',
+  'Tocar som': 'Play sound',
+  'Funciona com o Seialz aberto em alguma aba.': 'Works while Seialz is open in a tab.',
+  'Receber avisos mesmo em outra aba?': 'Get alerts even in another tab?',
+  'Mostramos o aviso no canto da tela e tocamos um som curto.': 'We show the alert in the corner of the screen and play a short sound.',
+  'Agora não': 'Not now',
+  'Ver todas': 'See all',
+  'Todos os grupos': 'All groups',
+  'Alertas': 'Alerts',
+  'Outros': 'Other',
+  'Grupo': 'Group',
+});

@@ -7,13 +7,15 @@ import { useOrganization } from '@/hooks/useOrganization';
 import { SignOut } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/lib/i18n';
-import type { ComponentType, ReactNode } from 'react';
+import { Fragment, type ComponentType, type ReactElement, type ReactNode } from 'react';
 
 export interface SeialzNavItem {
   label: string;
   href: string;
   icon: ComponentType<{ size?: number | string; weight?: string; className?: string }>;
   badge?: number;
+  /** O item vira botão (não navega) e é entregue a quem o envolve, ex.: gatilho de um popover. */
+  wrap?: (trigger: ReactElement) => ReactNode;
 }
 
 export interface SeialzNavGroup {
@@ -39,7 +41,7 @@ export function SeialzSidebar({ groups, userProfile, onSignOut, locale = 'pt-BR'
     ? userProfile.full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
     : '?';
 
-  const handleMouseEnter = (e: React.MouseEvent<HTMLAnchorElement>, item: SeialzNavItem) => {
+  const handleMouseEnter = (e: React.MouseEvent<HTMLElement>, item: SeialzNavItem) => {
     if (!collapsed) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const text = item.badge ? `${item.label} · ${item.badge}` : item.label;
@@ -93,19 +95,14 @@ export function SeialzSidebar({ groups, userProfile, onSignOut, locale = 'pt-BR'
               {group.items.map((item) => {
                 const isActive = location.pathname === item.href || location.pathname.startsWith(item.href + '/');
                 const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    to={item.href}
-                    className={cn(
-                      'relative flex items-center h-10 transition-colors duration-150',
-                      isActive
-                        ? 'bg-[hsl(var(--sz-green-dim))]'
-                        : 'hover:bg-[hsl(var(--sz-bg3))]'
-                    )}
-                    onMouseEnter={(e) => handleMouseEnter(e, item)}
-                    onMouseLeave={handleMouseLeave}
-                  >
+                const itemClass = cn(
+                  'relative flex items-center h-10 transition-colors duration-150',
+                  isActive
+                    ? 'bg-[hsl(var(--sz-green-dim))]'
+                    : 'hover:bg-[hsl(var(--sz-bg3))]'
+                );
+                const inner = (
+                  <>
                     {/* Active bar */}
                     {isActive && (
                       <div className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-primary rounded-r-sm" />
@@ -140,6 +137,34 @@ export function SeialzSidebar({ groups, userProfile, onSignOut, locale = 'pt-BR'
                         </span>
                       </div>
                     )}
+                  </>
+                );
+                // Item que abre algo no lugar (ex.: prévia de notificações): botão, sem navegar.
+                if (item.wrap) {
+                  return (
+                    <Fragment key={item.href}>
+                      {item.wrap(
+                        <button
+                          type="button"
+                          className={cn(itemClass, 'w-full text-left')}
+                          onMouseEnter={(e) => handleMouseEnter(e, item)}
+                          onMouseLeave={handleMouseLeave}
+                        >
+                          {inner}
+                        </button>,
+                      )}
+                    </Fragment>
+                  );
+                }
+                return (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    className={itemClass}
+                    onMouseEnter={(e) => handleMouseEnter(e, item)}
+                    onMouseLeave={handleMouseLeave}
+                  >
+                    {inner}
                   </Link>
                 );
               })}

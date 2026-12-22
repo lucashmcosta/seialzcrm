@@ -5,6 +5,7 @@
 
 export interface CenterNotification {
   id: string;
+  organization_id?: string | null;
   type: string;
   title: string;
   body: string | null;
@@ -16,6 +17,24 @@ export interface CenterNotification {
 
 export const NOTIFICATION_CENTER_QUERY_KEY = ['notification-center'] as const;
 export const NOTIFICATION_CENTER_DAYS = 30;
+
+/** Tipos de conversa que a central não mostra. Mesma lista das RPCs notifications_center_*_v1 e do índice parcial. */
+export const CENTER_HIDDEN_TYPES: readonly string[] = ['whatsapp_message', 'new_message', 'handoff'];
+
+/** A notificação aparece na central (e pode alertar no navegador)? */
+export function isCenterNotification(n: { type: string; organization_id?: string | null }, organizationId: string): boolean {
+  return !CENTER_HIDDEN_TYPES.includes(n.type) && n.organization_id === organizationId;
+}
+
+/** Filtro por grupo na página "Ver todas". */
+export type NotificationGroup = 'all' | 'task' | 'opportunity' | 'conversation' | 'alert' | 'other';
+
+export function notificationGroup(type: string): Exclude<NotificationGroup, 'all'> {
+  const tone = notificationTone(type);
+  if (tone === 'task' || tone === 'task_late') return 'task';
+  if (tone === 'opportunity' || tone === 'conversation' || tone === 'alert') return tone;
+  return 'other';
+}
 
 export type NotificationTone = 'task' | 'task_late' | 'opportunity' | 'alert' | 'conversation' | 'info';
 

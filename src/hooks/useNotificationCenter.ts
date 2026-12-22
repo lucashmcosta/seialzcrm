@@ -3,8 +3,8 @@ import { useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { NOTIFICATION_CENTER_QUERY_KEY, type CenterNotification } from '@/lib/notificationCenter';
 
-// Sem canal Realtime próprio: o Layout remonta a cada tela e a tabela recebe um INSERT por mensagem recebida.
-// O contador consulta a cada minuto e quando a janela volta ao foco.
+// Tempo real: NotificationsLive (montado uma vez no App) invalida estas consultas a cada notificação nova.
+// A consulta a cada minuto e no foco da janela fica como reserva, se o canal cair.
 
 /** Contador do menu lateral. */
 export function useNotificationUnreadCount(organizationId?: string | null): number {

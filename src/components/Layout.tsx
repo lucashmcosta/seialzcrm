@@ -1,5 +1,5 @@
 import { uiText, useUiLocale } from '@/lib/ui-locale';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactElement, ReactNode, useEffect, useState } from 'react';
 import { useIsPlatformAdmin } from '@/hooks/useIsPlatformAdmin';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -40,6 +40,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { areaAllowed } from '@/components/RequirePerm';
 import { useTranslation } from '@/lib/i18n';
 import { useNotificationUnreadCount } from '@/hooks/useNotificationCenter';
+import { NotificationsPopover } from '@/components/notifications/NotificationsPopover';
 import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { SidebarNavigationSimple } from '@/components/application/app-navigation/sidebar-navigation/sidebar-simple';
 import { FeaturedCardProgressBar } from '@/components/application/app-navigation/base-components/featured-cards';
@@ -72,6 +73,8 @@ export function Layout({ children }: LayoutProps) {
   const hearingCheckEnabled = useNammuxHearingCheckFlag(organization?.id);
   const hearingCheckUrgent = useNammuxHearingCheckUrgentCount(organization?.id, hearingCheckEnabled);
   const notificationsUnread = useNotificationUnreadCount(organization?.id);
+  // Clicar em Notificações abre a prévia ao lado do menu; a página inteira só em "Ver todas".
+  const notificationsPreview = (trigger: ReactElement) => <NotificationsPopover trigger={trigger} />;
   const { themePreset } = useTheme();
   // Menu lateral recolhido (só ícones) — preferência por navegador.
   const { data: orgLogoIcon, isPending: orgLogoIconPending } = useOrgLogoIcon(organization?.id);
@@ -137,7 +140,7 @@ export function Layout({ children }: LayoutProps) {
 
     // System group
     const sysItems: SeialzNavGroup['items'] = [
-      { label: uiText('Notificações'), href: '/notifications', icon: Bell, badge: notificationsUnread || undefined },
+      { label: uiText('Notificações'), href: '/notifications', icon: Bell, badge: notificationsUnread || undefined, wrap: notificationsPreview },
     ];
     if (permissions.canManageSettings) {
       sysItems.push({ label: t('nav.settings'), href: '/settings', icon: GearSix });
@@ -231,7 +234,7 @@ export function Layout({ children }: LayoutProps) {
 
   // Build footer items
   const footerItems: NavItemType[] = [
-    { label: uiText('Notificações'), href: '/notifications', icon: Bell, badge: notificationsUnread || undefined },
+    { label: uiText('Notificações'), href: '/notifications', icon: Bell, badge: notificationsUnread || undefined, wrap: notificationsPreview },
   ];
 
   if (permissions.canManageSettings) {
