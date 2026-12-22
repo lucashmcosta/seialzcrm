@@ -25,6 +25,12 @@ export interface WidgetDefinition {
   settings?: () => Promise<{ default: ComponentType<{ organizationId: string }> }>;
   /** Ferramentas que o widget dá ao agente de IA (o servidor só as usa com o widget ligado na org). */
   agentTools?: WidgetAgentToolInfo[];
+  /**
+   * Valores de notifications.type que o widget grava. A central usa só para mostrar o ícone do widget e agrupar em
+   * "Widgets e integrações"; o interruptor de cada aviso vem do catálogo notification_types (module_key = widget:<key>),
+   * registrado na migration do widget. Ver docs/modules/widgets/README.md, seção Notificações.
+   */
+  notificationTypes?: string[];
 }
 
 export interface WidgetAgentToolInfo {

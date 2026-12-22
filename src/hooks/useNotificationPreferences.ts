@@ -10,6 +10,9 @@ export interface NotificationPreference {
   enabled: boolean;
   default_enabled: boolean;
   sort_order: number;
+  /** Aviso de widget/integração (widget:<key> | integration:<nome>); null = núcleo do CRM. */
+  module_key: string | null;
+  module_label: string | null;
 }
 
 const key = (orgId?: string | null) => ['notification-preferences', orgId ?? null] as const;

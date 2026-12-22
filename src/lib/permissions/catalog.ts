@@ -106,6 +106,8 @@ export const TOOLS: { key: ToolKey; label: string; hidden?: boolean; module?: Mo
   // só vale com "Controlar reabertura" ligado em Configurações de oportunidade
   { key: 'reabrir_oportunidade', label: 'Reabrir oportunidade ganha ou perdida' },
   { key: 'corrigir_motivo_perda', label: 'Corrigir motivo de perda' },
+  // recebe cópia dos avisos de quem escolher (tela Preferências de notificação)
+  { key: 'acompanhar_notificacoes', label: 'Acompanhar notificações de outros usuários' },
 ];
 
 export const ADMIN_ITEMS: { key: AdminKey; label: string; hidden?: boolean; module?: ModuleKey }[] = [
@@ -180,7 +182,7 @@ export const TEMPLATES: { key: string; label: string; description: string; perms
       chamadas: { ver: 'meus', exportar: 'nenhum' },
       tarefas: task('meus', true, 'meus', 'meus', 'meus'),
       classificacoes: { ver: 'nenhum' }, // o vendedor vê a própria classificação só no widget (faixa + comissão)
-    }, ferramentas: tools(['importar', 'marketing', 'relatorios', 'liberar_correcao', 'certificar_classificacao', 'reabrir_oportunidade', 'corrigir_motivo_perda']), administracao: admin([]) },
+    }, ferramentas: tools(['importar', 'marketing', 'relatorios', 'liberar_correcao', 'certificar_classificacao', 'reabrir_oportunidade', 'corrigir_motivo_perda', 'acompanhar_notificacoes']), administracao: admin([]) },
   },
   {
     key: 'lider', label: 'Líder de equipe', description: 'Acompanha e redistribui o trabalho das suas equipes.',
@@ -216,7 +218,7 @@ export const TEMPLATES: { key: string; label: string; description: string; perms
       chamadas: { ver: 'meus', exportar: 'nenhum' },
       tarefas: task('meus', true, 'meus', 'meus', 'meus'),
       classificacoes: { ver: 'nenhum' },
-    }, ferramentas: tools(['rodizio', 'wa_ativa', 'importar', 'marketing', 'relatorios', 'classificar', 'liberar_correcao', 'certificar_classificacao', 'reabrir_oportunidade', 'corrigir_motivo_perda']), administracao: admin([]) },
+    }, ferramentas: tools(['rodizio', 'wa_ativa', 'importar', 'marketing', 'relatorios', 'classificar', 'liberar_correcao', 'certificar_classificacao', 'reabrir_oportunidade', 'corrigir_motivo_perda', 'acompanhar_notificacoes']), administracao: admin([]) },
   },
   {
     key: 'supervisor', label: 'Supervisor de atendimento', description: 'Coordena toda a fila do Atendimento.',

@@ -41,3 +41,19 @@ Rollback: `docs/platform/security/rbac-v2/rollback/widget-workspace-v2-2026-10-1
     - `plamev_salvar_cadastro`: grava no contato o CPF (com dígito verificador), e-mail, CEP, número e complemento que o cliente mandou, e completa rua, bairro, cidade e UF pelo CEP. São os campos que o widget lê em `contexto`, então a equipe abre a cotação já preenchida. No modo de teste não grava. CPF já usado em outro contato da org: não grava e o agente passa a conversa.
     - `plamev_enviar_material`: envia a imagem ou o PDF da biblioteca pelo título; não repete o que já foi enviado na conversa.
 [TODO] lançador em Contatos.
+
+## Notificações
+
+A central de notificações é um serviço da plataforma. Ela não conhece nenhum widget nem integração: cada módulo publica os próprios avisos. Para um widget gerar avisos:
+
+1. **Catálogo, na migration do widget**: uma linha em `notification_types` por interruptor, com
+   - `group_key = 'modulo'`;
+   - `module_key = 'widget:<key>'` (integração: `integration:<nome>`);
+   - `module_label` (título do grupo na tela de preferências);
+   - `audience = 'module:<widget_key>'`, para o interruptor só aparecer com o widget ligado (integração: `flag:<feature_flag>`);
+   - `codes` com os valores de `notifications.type` que ele grava;
+   - `default_enabled`, e `followable` (gera cópia para quem acompanha; `false` para aviso que já vai para muita gente).
+2. **Gravação**: o widget insere em `notifications` (trigger SQL ou edge function com service_role). Não precisa olhar preferências nem acompanhamento: o gatilho `trg_notifications_apply_preferences` cuida disso. Use `entity_type`/`entity_id` de uma entidade que a central já abre (`opportunity`, `contact`, `task`, `message_thread`…).
+3. **Frontend**: declarar `notificationTypes` na definição do widget em `src/widgets/registry.ts`. A central usa isso só para mostrar o ícone do widget e o grupo "Widgets e integrações" no filtro.
+
+Exemplo: o widget `process_classification` registra o interruptor `classificacao` (5 tipos `classification_*`). Modelo de dados e regras: [ADR-0015](../../decisions/0015-notification-preferences-follows.md).

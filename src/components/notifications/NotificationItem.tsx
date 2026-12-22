@@ -1,11 +1,12 @@
 import { formatDistanceToNow } from 'date-fns';
 import {
-  Bell, ChatCircleText, CheckSquare, ClockCountdown, Trophy, Warning,
+  Bell, ChatCircleText, CheckSquare, ClockCountdown, Eye, Trophy, Warning,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { uiDateLocale, uiText } from '@/lib/ui-locale';
+import { widgetForNotification } from '@/widgets/notifications';
 import { notificationTarget, notificationTone, type CenterNotification, type NotificationTone } from '@/lib/notificationCenter';
 
 export const NOTIFICATION_TONE: Record<NotificationTone, { icon: Icon; className: string }> = {
@@ -23,11 +24,14 @@ interface NotificationItemProps {
   /** Ações à direita (ex.: menu ⋮ da página). */
   actions?: ReactNode;
   compact?: boolean;
+  /** Nome da pessoa acompanhada, quando é uma cópia de acompanhamento. */
+  aboutName?: string;
 }
 
 /** Linha de notificação, igual na prévia do menu e na página "Ver todas". */
-export function NotificationItem({ n, onOpen, actions, compact = false }: NotificationItemProps) {
-  const tone = NOTIFICATION_TONE[notificationTone(n.type)];
+export function NotificationItem({ n, onOpen, actions, compact = false, aboutName }: NotificationItemProps) {
+  const widget = widgetForNotification(n.type);
+  const tone = widget ? { icon: widget.icon, className: 'bg-primary/10 text-primary' } : NOTIFICATION_TONE[notificationTone(n.type)];
   const ToneIcon = tone.icon;
   const read = !!n.read_at;
   const clickable = !!notificationTarget(n);
@@ -42,6 +46,12 @@ export function NotificationItem({ n, onOpen, actions, compact = false }: Notifi
           <ToneIcon size={compact ? 14 : 16} />
         </span>
         <span className="min-w-0 flex-1">
+          {n.about_user_id && (
+            <span className="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+              <Eye size={12} />
+              {aboutName ? uiText('Acompanhando {0}', { 0: aboutName }) : uiText('Acompanhando outro usuário')}
+            </span>
+          )}
           <span className={cn('block text-sm', read ? 'text-muted-foreground' : 'font-medium text-foreground')}>
             {n.title}
           </span>

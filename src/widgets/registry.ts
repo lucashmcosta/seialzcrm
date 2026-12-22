@@ -49,6 +49,10 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     Component: ProcessClassificationWidget,
     Preview: ProcessClassificationPreview,
     settings: () => import('@/components/process-classification/settings/ProcessClassificationSettings'),
+    notificationTypes: [
+      'classification_certified_confirmed', 'classification_certified_reduced', 'classification_correction_requested',
+      'classification_correction_released', 'classification_correction_refused',
+    ],
   },
   {
     // Cada org cola o próprio token da API da Plamev em "Configurar" (plamev_credentials, cifrado).

@@ -11476,6 +11476,49 @@ export type Database = {
           },
         ]
       }
+      notification_follows: {
+        Row: {
+          created_at: string
+          follower_user_id: string
+          id: string
+          organization_id: string
+          target_id: string | null
+          target_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          follower_user_id: string
+          id?: string
+          organization_id: string
+          target_id?: string | null
+          target_type: string
+        }
+        Update: {
+          created_at?: string
+          follower_user_id?: string
+          id?: string
+          organization_id?: string
+          target_id?: string | null
+          target_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_follows_follower_user_id_fkey"
+            columns: ["follower_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_follows_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notification_preferences: {
         Row: {
           enabled: boolean
@@ -11529,9 +11572,12 @@ export type Database = {
           codes: string[]
           default_enabled: boolean
           description: string | null
+          followable: boolean
           group_key: string
           key: string
           label: string
+          module_key: string | null
+          module_label: string | null
           sort_order: number
         }
         ComputedFields: never
@@ -11540,9 +11586,12 @@ export type Database = {
           codes: string[]
           default_enabled: boolean
           description?: string | null
+          followable?: boolean
           group_key: string
           key: string
           label: string
+          module_key?: string | null
+          module_label?: string | null
           sort_order: number
         }
         Update: {
@@ -11550,15 +11599,19 @@ export type Database = {
           codes?: string[]
           default_enabled?: boolean
           description?: string | null
+          followable?: boolean
           group_key?: string
           key?: string
           label?: string
+          module_key?: string | null
+          module_label?: string | null
           sort_order?: number
         }
         Relationships: []
       }
       notifications: {
         Row: {
+          about_user_id: string | null
           body: string | null
           created_at: string | null
           entity_id: string | null
@@ -11572,6 +11625,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          about_user_id?: string | null
           body?: string | null
           created_at?: string | null
           entity_id?: string | null
@@ -11584,6 +11638,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          about_user_id?: string | null
           body?: string | null
           created_at?: string | null
           entity_id?: string | null
@@ -19619,6 +19674,10 @@ export type Database = {
         Args: { p_ts: string; p_tz: string; p_windows: Json }
         Returns: string
       }
+      fn_can_follow_notifications_v1: {
+        Args: { _organization_id: string; _user_id: string }
+        Returns: boolean
+      }
       fn_can_user_use_reply_endpoint: {
         Args: {
           _endpoint_id: string
@@ -20597,6 +20656,26 @@ export type Database = {
       }
       normalize_identity_digits: { Args: { _value: string }; Returns: string }
       normalize_phone_br: { Args: { phone_input: string }; Returns: string }
+      notification_follows_list_v1: {
+        Args: { _organization_id: string }
+        Returns: {
+          avatar_url: string
+          detail: string
+          following: boolean
+          name: string
+          target_id: string
+          target_type: string
+        }[]
+      }
+      notification_follows_set_v1: {
+        Args: {
+          _follow: boolean
+          _organization_id: string
+          _target_id: string
+          _target_type: string
+        }
+        Returns: undefined
+      }
       notification_preferences_list_v1: {
         Args: { _organization_id: string }
         Returns: {
@@ -20606,6 +20685,8 @@ export type Database = {
           group_key: string
           key: string
           label: string
+          module_key: string
+          module_label: string
           sort_order: number
         }[]
       }
@@ -20616,6 +20697,7 @@ export type Database = {
       notifications_center_list_v1: {
         Args: { _limit?: number; _organization_id: string }
         Returns: {
+          about_user_id: string | null
           body: string | null
           created_at: string | null
           entity_id: string | null

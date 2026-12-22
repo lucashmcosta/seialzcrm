@@ -88,3 +88,20 @@ describe('corrigir motivo de perda', () => {
     expect(TOOLS.filter(visibleFor(new Set())).map((t) => t.key)).toContain('corrigir_motivo_perda');
   });
 });
+
+describe('acompanhar notificações', () => {
+  it('líder, gestor e supervisor acompanham entre os modelos', () => {
+    const acompanham = TEMPLATES.filter((t) => t.perms.ferramentas.acompanhar_notificacoes).map((t) => t.key);
+    expect(acompanham).toEqual(['lider', 'gestor', 'supervisor']);
+  });
+
+  it('perfil salvo antes da permissão abre sem ela', () => {
+    const antigo = fromLegacy({ can_edit_opportunities: true }, true);
+    delete antigo.ferramentas.acompanhar_notificacoes;
+    expect(normalize(antigo).ferramentas.acompanhar_notificacoes).toBe(false);
+  });
+
+  it('aparece para todas as orgs (não depende de módulo)', () => {
+    expect(TOOLS.filter(visibleFor(new Set())).map((t) => t.key)).toContain('acompanhar_notificacoes');
+  });
+});

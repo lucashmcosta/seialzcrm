@@ -13,6 +13,8 @@ export interface CenterNotification {
   entity_id: string | null;
   read_at: string | null;
   created_at: string;
+  /** Só em cópias de acompanhamento: usuário acompanhado, dono do aviso original. */
+  about_user_id?: string | null;
 }
 
 export const NOTIFICATION_CENTER_QUERY_KEY = ['notification-center'] as const;
@@ -27,9 +29,11 @@ export function isCenterNotification(n: { type: string; organization_id?: string
 }
 
 /** Filtro por grupo na página "Ver todas". */
-export type NotificationGroup = 'all' | 'task' | 'opportunity' | 'conversation' | 'alert' | 'other';
+export type NotificationGroup = 'all' | 'task' | 'opportunity' | 'conversation' | 'alert' | 'module' | 'other';
 
-export function notificationGroup(type: string): Exclude<NotificationGroup, 'all'> {
+/** Avisos de widget ou integração: quem chama informa (`fromModule`), a central não conhece módulos. */
+export function notificationGroup(type: string, fromModule = false): Exclude<NotificationGroup, 'all'> {
+  if (fromModule) return 'module';
   const tone = notificationTone(type);
   if (tone === 'task' || tone === 'task_late') return 'task';
   if (tone === 'opportunity' || tone === 'conversation' || tone === 'alert') return tone;
@@ -41,7 +45,7 @@ export type NotificationTone = 'task' | 'task_late' | 'opportunity' | 'alert' | 
 export function notificationTone(type: string): NotificationTone {
   if (type === 'task_overdue') return 'task_late';
   if (type.startsWith('task_')) return 'task';
-  if (type.startsWith('opportunity_') || type.startsWith('classification_')) return 'opportunity';
+  if (type.startsWith('opportunity_')) return 'opportunity';
   if (type.endsWith('_alert') || type === 'warning') return 'alert';
   if (type === 'thread_assigned' || type === 'bulk_assignment' || type === 'client_portal_chat' || type === 'email_reply') {
     return 'conversation';

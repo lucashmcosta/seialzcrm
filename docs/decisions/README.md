@@ -16,3 +16,4 @@ Numeração `NNNN`. Cada ADR captura contexto → decisão → consequências. N
 | [0010](0010-post-win-document-sync.md) | Documentos pós-venda via outbox do Nammux | Aceito |
 | [0013](0013-loss-reasons.md) | Motivos de perda com detalhe e histórico de perdas | Aceito |
 | [0014](0014-conversation-analysis.md) | Análise da conversa inteira, dentro da org | Proposto |
+| [0015](0015-notification-preferences-follows.md) | Preferências de notificação e acompanhamento de usuários | Aceito |
