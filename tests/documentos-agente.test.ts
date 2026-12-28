@@ -60,7 +60,7 @@ Deno.test("configuração: sem grupos não liga; grupos sem rótulo ou sem tipo 
   assertEquals(parseReadDocumentsSettings({}), null);
   assertEquals(parseReadDocumentsSettings({ groups: [{ label: "", any_of: ["RG"] }, { label: "X", any_of: [] }] }), null);
   const s = parseReadDocumentsSettings({ groups: [{ label: " Identidade ", any_of: ["RG", " CNH ", 3] }], review_all: true, model: " claude-sonnet-5-5 " })!;
-  assertEquals(s, { model: "claude-sonnet-5-5", groups: [{ label: "Identidade", any_of: ["RG", "CNH"] }], single_side_ok: [], review_all: true });
+  assertEquals(s, { model: "claude-sonnet-5-5", groups: [{ label: "Identidade", any_of: ["RG", "CNH"] }], single_side_ok: [], review_all: true, screenshot_ok: [] });
   assertEquals(requestedCodes(SETTINGS), ["RG", "CNH", "COMPROVANTE_RESIDENCIA"]);
 });
 

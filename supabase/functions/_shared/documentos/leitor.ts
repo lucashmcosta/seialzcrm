@@ -80,6 +80,8 @@ export interface ReadInput {
   known: ReaderDocType[];
   /** Códigos pedidos a este cliente (subconjunto de known). */
   requested: string[];
+  /** Códigos em que a org aceita captura de tela de aplicativo ou site da empresa (ex.: comprovante de residência). */
+  screenshotOk?: string[];
 }
 
 /** Dicas do catálogo, valem para qualquer organização que habilite o tipo. */
@@ -137,9 +139,14 @@ Campos:
 - problema: quando o documento não é um dos pedidos, está ilegível, cortado ou é só um lado de um documento com frente e verso, uma frase curta e gentil para o cliente dizendo o que falta ou o que mandar de novo; senão null. Não repita números nem dados pessoais do documento na frase.`;
 }
 
-export function buildReaderUserText(known: ReaderDocType[], requested: string[]): string {
-  const names = requested.map((c) => known.find((t) => t.code === c)?.name ?? c);
-  return `Documentos pedidos a este cliente: ${names.length ? names.join("; ") : "nenhum em especial"}. Confira este arquivo.`;
+export function buildReaderUserText(known: ReaderDocType[], requested: string[], screenshotOk: string[] = []): string {
+  const nameOf = (c: string) => known.find((t) => t.code === c)?.name ?? c;
+  const names = requested.map(nameOf);
+  const shots = screenshotOk.filter((c) => requested.includes(c)).map((c) => `${nameOf(c)} (${c})`);
+  const shotRule = shots.length
+    ? ` Nesta organização, captura de tela do aplicativo ou do site da empresa vale como ${shots.join(" ou ")}, desde que mostre o nome e o endereço: classifique com esse código.`
+    : "";
+  return `Documentos pedidos a este cliente: ${names.length ? names.join("; ") : "nenhum em especial"}.${shotRule} Confira este arquivo.`;
 }
 
 export function buildReaderSchema(known: ReaderDocType[]) {
@@ -167,7 +174,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-export function buildReaderRequest(target: ReaderTarget, media: ReaderMedia, known: ReaderDocType[], requested: string[]) {
+export function buildReaderRequest(target: ReaderTarget, media: ReaderMedia, known: ReaderDocType[], requested: string[], screenshotOk: string[] = []) {
   const data = toBase64(media.bytes);
   const block = mediaKind(media.mimeType) === "pdf"
     ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
@@ -180,7 +187,7 @@ export function buildReaderRequest(target: ReaderTarget, media: ReaderMedia, kno
       max_tokens: 4000,
       system: buildReaderSystem(known),
       output_config: { effort: "low", format: { type: "json_schema", schema: buildReaderSchema(known) } },
-      messages: [{ role: "user", content: [block, { type: "text", text: buildReaderUserText(known, requested) }] }],
+      messages: [{ role: "user", content: [block, { type: "text", text: buildReaderUserText(known, requested, screenshotOk) }] }],
     },
   };
 }
@@ -245,7 +252,7 @@ export async function readDocument(input: ReadInput, deps: { fetch?: typeof fetc
   if (media.bytes.length > (kind === "pdf" ? PDF_MAX_BYTES : IMAGE_MAX_BYTES)) return { status: "not_read", reason: "too_large" };
   const model = target.model;
   try {
-    const req = buildReaderRequest(target, media, known, requested);
+    const req = buildReaderRequest(target, media, known, requested, input.screenshotOk ?? []);
     const res = await (deps.fetch ?? fetch)(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(req.body) });
     if (!res.ok) {
       const reason: NotReadReason = res.status === 401 || res.status === 403 ? "key_rejected" : res.status === 429 ? "rate_limited" : "ai_failure";
