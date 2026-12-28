@@ -8,6 +8,8 @@
 //    A oportunidade é perdida com o detalhe configurado para a etapa. Não manda mensagem.
 // 5. Cobrança de documentos (agente de atendimento com "Conferir documentos" e lembretes configurados):
 //    lembrete do agente na janela, modelos aprovados fora dela e, no fim, a conversa para a equipe.
+// 6. Contrato enviado e não assinado (agente com send_contract e tool_settings.send_contract.reminders):
+//    modelos aprovados depois que a janela fecha, até ela assinar, responder ou a equipe assumir.
 // Tudo só dentro da janela de 24 h do WhatsApp e em conversas que continuam com o agente.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -18,7 +20,7 @@ import { SILENT_HANDOFF_AFTER_MS, shouldHandOffSilent } from "../_shared/intelli
 import { missingForCase, parseReadDocumentsSettings, READ_DOCUMENTS_TOOL } from "../_shared/documentos/agente.ts";
 import { supabaseDocsAgentDeps } from "../_shared/documentos/agente-supabase.ts";
 import {
-  decideReminder, markDone, parseReminders, reminderAnchor, type ReminderState, templateValues,
+  decideReminder, DOCUMENTS_SCOPE, markDone, parseReminders, reminderAnchor, type ReminderState, type ReminderStep, templateValues,
 } from "../_shared/documentos/lembretes.ts";
 import {
   applyFunnelAction, CLASSIFY_LEAD_TOOL, decideLoss, loadFunnelDeps, parseFunnelSettings, silenceLossDetail,
@@ -37,7 +39,7 @@ serve(async (req) => {
   // Repassa a mesma credencial interna que chamou esta rotina (o JWT de service_role do agendador):
   // a variável SUPABASE_SERVICE_ROLE_KEY pode estar no formato novo, que o agente não reconhece.
   const forwardAuth = req.headers.get("authorization") ?? `Bearer ${serviceKey}`;
-  const result = { followups: 0, followup_errors: 0, scheduled_sent: 0, scheduled_skipped: 0, silent_handoffs: 0, silence_losses: 0, doc_reminders: 0, doc_reminder_errors: 0 };
+  const result = { followups: 0, followup_errors: 0, scheduled_sent: 0, scheduled_skipped: 0, silent_handoffs: 0, silence_losses: 0, doc_reminders: 0, doc_reminder_errors: 0, contract_reminders: 0, contract_reminder_errors: 0 };
 
   // 1. Retomadas
   const { data: due, error: claimError } = await supabase.rpc("fn_agent_followup_claim", { _limit: 20 });
@@ -164,6 +166,15 @@ serve(async (req) => {
     console.error("[agent-followups] cobrança de documentos", (e as Error).message);
   }
 
+  // 6. Contrato enviado e não assinado
+  try {
+    const contracts = await contractReminders(supabase, url, forwardAuth);
+    result.contract_reminders = contracts.done;
+    result.contract_reminder_errors = contracts.errors;
+  } catch (e) {
+    console.error("[agent-followups] cobrança de contrato", (e as Error).message);
+  }
+
   console.log("[agent-followups]", result);
   return json({ ok: true, ...result });
 });
@@ -264,53 +275,149 @@ async function documentReminders(supabase: any, url: string, forwardAuth: string
         const known = await deps.knownTypes();
         const missing = await missingForCase(deps, settings, (c) => known.find((k) => k.code === c)?.name ?? c);
         if (!missing.length) continue;
-        if (decision.action === "skip") { await setState(markDone(old, anchor, decision.index)); continue; }
+        if (decision.action === "skip") { await setState(markDone(old, anchor, decision.index, { at: new Date().toISOString() })); continue; }
 
-        const step = decision.step;
-        if (step.kind !== "handoff") {
-          const consent = await checkProactiveContact(supabase, agent.organization_id, t.contact_id);
-          if (consent !== "allowed") continue;
-          const { count: inCadence } = await supabase.from("cadence_enrollments").select("id", { count: "exact", head: true })
-            .eq("contact_id", t.contact_id).eq("status", "active");
-          if ((inCadence ?? 0) > 0) continue;
-        }
-        if (step.kind === "template") {
-          // O mesmo modelo já saiu depois do ponto de partida (ex.: o primeiro pedido do piloto): conta como feito.
-          const { count: already } = await supabase.from("messages").select("id", { count: "exact", head: true })
-            .eq("thread_id", t.id).eq("direction", "outbound").eq("template_id", step.template_id).gt("created_at", anchor);
-          if ((already ?? 0) > 0) { await setState(markDone(old, anchor, decision.index)); continue; }
-        }
-        // Marca antes de agir (a próxima execução não repete); desfaz se a ação falhar.
-        await setState(markDone(old, anchor, decision.index));
-        let ok = true;
-        if (step.kind === "template") {
-          const { data: contact } = await supabase.from("contacts").select("first_name, full_name").eq("id", t.contact_id).maybeSingle();
-          const first = (contact?.first_name ?? "").trim() || (contact?.full_name ?? "").trim().split(/\s+/)[0] || "";
-          const values = templateValues(step, first, missing);
-          if (!values) { console.warn("[agent-followups] lembrete sem valor para o modelo", t.id); continue; }
-          const { data, error } = await dispatchWhatsAppSend({
-            organizationId: agent.organization_id, contactId: t.contact_id, threadId: t.id,
-            templateId: step.template_id, templateVariables: values,
-            isAgentMessage: true, agentId: agent.id, senderName: agent.name, senderContext: "agent_documents_reminder",
-          });
-          ok = !error && !(data as { error?: unknown } | null)?.error;
-        } else if (step.kind === "text") {
-          const res = await fetch(`${url}/functions/v1/ai-agent-respond`, {
-            method: "POST", headers: { "Content-Type": "application/json", Authorization: forwardAuth },
-            body: JSON.stringify({ agentId: agent.id, contactId: t.contact_id, threadId: t.id, message: "", followUp: { attempt: 0, total: 0, kind: "documents_reminder" } }),
-          }).catch(() => null);
-          ok = !!res?.ok;
-        } else {
-          const { error } = await supabase.rpc("fn_agent_release_thread", {
-            _thread: t.id, _reason: "documents_reminders_done", _summary: step.summary ?? DEFAULT_REMINDER_HANDOFF,
-          });
-          ok = !error;
-        }
-        if (ok) out.done++;
-        else { out.errors++; await setState(old); }
+        const ok = await runReminderStep(supabase, url, forwardAuth, {
+          agent, threadId: t.id, contactId: t.contact_id, old, anchor, index: decision.index, step: decision.step,
+          scope: DOCUMENTS_SCOPE, missing, setState, textKind: "documents_reminder", defaultHandoff: DEFAULT_REMINDER_HANDOFF,
+        });
+        if (ok === true) out.done++;
+        else if (ok === false) out.errors++;
       } catch (e) {
         out.errors++;
         console.error("[agent-followups] cobrança de documentos falhou", t.id, (e as Error).message);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Faz um passo de cobrança. Devolve true (feito), false (falhou; estado desfeito) ou null (não era a hora:
+ * sem aceite, régua ativa, ou o modelo já tinha saído e o passo só foi marcado).
+ */
+// deno-lint-ignore no-explicit-any
+async function runReminderStep(supabase: any, url: string, forwardAuth: string, r: {
+  agent: { id: string; name: string; organization_id: string };
+  threadId: string; contactId: string; old: ReminderState | null; anchor: string; index: number; step: ReminderStep;
+  scope: string; missing: string[]; setState: (s: ReminderState | null) => Promise<unknown>;
+  textKind: string; defaultHandoff: string;
+}): Promise<boolean | null> {
+  const { agent, step } = r;
+  if (step.kind !== "handoff") {
+    const consent = await checkProactiveContact(supabase, agent.organization_id, r.contactId);
+    if (consent !== "allowed") return null;
+    const { count: inCadence } = await supabase.from("cadence_enrollments").select("id", { count: "exact", head: true })
+      .eq("contact_id", r.contactId).eq("status", "active");
+    if ((inCadence ?? 0) > 0) return null;
+  }
+  if (step.kind === "template") {
+    // O mesmo modelo já saiu depois do ponto de partida (ex.: enviado à mão): conta como feito, na hora em que saiu.
+    const { data: already } = await supabase.from("messages").select("created_at")
+      .eq("thread_id", r.threadId).eq("direction", "outbound").eq("template_id", step.template_id).gt("created_at", r.anchor)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (already?.created_at) { await r.setState(markDone(r.old, r.anchor, r.index, { scope: r.scope, at: already.created_at })); return null; }
+  }
+  // Marca antes de agir (a próxima execução não repete); desfaz se a ação falhar.
+  await r.setState(markDone(r.old, r.anchor, r.index, { scope: r.scope, at: new Date().toISOString() }));
+  let ok = true;
+  if (step.kind === "template") {
+    const { data: contact } = await supabase.from("contacts").select("first_name, full_name").eq("id", r.contactId).maybeSingle();
+    const first = (contact?.first_name ?? "").trim() || (contact?.full_name ?? "").trim().split(/\s+/)[0] || "";
+    const values = templateValues(step, first, r.missing);
+    if (!values) { console.warn("[agent-followups] lembrete sem valor para o modelo", r.threadId); return null; }
+    const { data, error } = await dispatchWhatsAppSend({
+      organizationId: agent.organization_id, contactId: r.contactId, threadId: r.threadId,
+      templateId: step.template_id, templateVariables: values,
+      isAgentMessage: true, agentId: agent.id, senderName: agent.name, senderContext: `agent_${r.scope}_reminder`,
+    });
+    ok = !error && !(data as { error?: unknown } | null)?.error;
+  } else if (step.kind === "text") {
+    const res = await fetch(`${url}/functions/v1/ai-agent-respond`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: forwardAuth },
+      body: JSON.stringify({ agentId: agent.id, contactId: r.contactId, threadId: r.threadId, message: "", followUp: { attempt: 0, total: 0, kind: r.textKind } }),
+    }).catch(() => null);
+    ok = !!res?.ok;
+  } else {
+    const { error } = await supabase.rpc("fn_agent_release_thread", {
+      _thread: r.threadId, _reason: `${r.scope}_reminders_done`, _summary: step.summary ?? r.defaultHandoff,
+    });
+    ok = !error;
+  }
+  if (!ok) await r.setState(r.old);
+  return ok;
+}
+
+const CONTRACT_SCOPE = "contract";
+const DEFAULT_CONTRACT_HANDOFF = "A cliente recebeu o contrato e não assinou depois dos lembretes. A equipe decide o próximo passo.";
+/** Contrato mais antigo que isso não entra na cobrança automática. */
+const CONTRACT_REMINDER_MAX_AGE_DAYS = 14;
+
+/** Lembretes do contrato que o agente enviou e a cliente ainda não assinou (tool_settings.send_contract.reminders). */
+// deno-lint-ignore no-explicit-any
+async function contractReminders(supabase: any, url: string, forwardAuth: string): Promise<{ done: number; errors: number }> {
+  const out = { done: 0, errors: 0 };
+  const { data: agents } = await supabase.from("ai_agents")
+    .select("id, name, organization_id, tool_settings, working_hours")
+    .eq("is_enabled", true).contains("enabled_tools", ["send_contract"]);
+  for (const agent of (agents ?? []) as any[]) {
+    // Fora da janela não cabe texto livre: só modelo e passagem para a equipe.
+    const steps = parseReminders(agent.tool_settings?.send_contract?.reminders).filter((x) => x.kind !== "text");
+    if (!steps.length) continue;
+    const maxAge = Number(agent.tool_settings?.send_contract?.reminders_max_age_days) || CONTRACT_REMINDER_MAX_AGE_DAYS;
+    const tz = agent.working_hours?.timezone || "America/Sao_Paulo";
+    const localHour = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date())) % 24;
+    const { data: requests } = await supabase.from("signature_requests")
+      .select("id, contact_id, opportunity_id, created_at")
+      .eq("organization_id", agent.organization_id).eq("created_via", "ai_agent").eq("status", "sent")
+      .gt("created_at", new Date(Date.now() - maxAge * 86400_000).toISOString())
+      .not("contact_id", "is", null).order("created_at", { ascending: false }).limit(200);
+    const seen = new Set<string>();
+    for (const req of (requests ?? []) as any[]) {
+      if (out.done >= DOC_REMINDERS_PER_RUN) return out;
+      // Um lembrete por oportunidade (o contrato mais recente dela).
+      const key = req.opportunity_id ?? req.contact_id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try {
+        if (req.opportunity_id) {
+          const { data: opp } = await supabase.from("opportunities").select("status, deleted_at").eq("id", req.opportunity_id).maybeSingle();
+          if (!opp || opp.deleted_at || opp.status !== "open") continue;
+          const { count: signed } = await supabase.from("signature_requests").select("id", { count: "exact", head: true })
+            .eq("opportunity_id", req.opportunity_id).eq("status", "completed");
+          if ((signed ?? 0) > 0) continue;
+        }
+        // Só a conversa que continua com este agente; passada para a equipe, quem conduz é ela.
+        const { data: t } = await supabase.from("message_threads").select("id, contact_id, ai_doc_reminder_state")
+          .eq("organization_id", agent.organization_id).eq("contact_id", req.contact_id).eq("ai_agent_id", agent.id)
+          .is("ai_agent_released_at", null).not("status", "in", "(resolved,closed)")
+          .order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+        if (!t) continue;
+        const old: ReminderState | null = t.ai_doc_reminder_state ?? null;
+        const setState = (state: ReminderState | null) =>
+          supabase.from("message_threads").update({ ai_doc_reminder_state: state }).eq("id", t.id);
+        const { data: lastIn } = await supabase.from("messages").select("sent_at")
+          .eq("thread_id", t.id).eq("direction", "inbound").is("deleted_at", null)
+          .order("sent_at", { ascending: false }).limit(1).maybeSingle();
+        const anchor = reminderAnchor(lastIn?.sent_at ?? null, req.created_at);
+        if (!anchor) continue;
+        const now = Date.now();
+        const windowOpen = !!lastIn?.sent_at && now - Date.parse(lastIn.sent_at) < 23 * 3600_000;
+        const decision = decideReminder({ steps, state: old, anchor, now, localHour, windowOpen, scope: CONTRACT_SCOPE });
+        if (decision.action === "wait") continue;
+        if (decision.action === "skip") { await setState(markDone(old, anchor, decision.index, { scope: CONTRACT_SCOPE, at: new Date().toISOString() })); continue; }
+        const { count: human } = await supabase.from("messages").select("id", { count: "exact", head: true })
+          .eq("thread_id", t.id).eq("direction", "outbound").not("sender_user_id", "is", null).gt("sent_at", anchor);
+        if ((human ?? 0) > 0) continue;
+        const ok = await runReminderStep(supabase, url, forwardAuth, {
+          agent, threadId: t.id, contactId: req.contact_id, old, anchor, index: decision.index, step: decision.step,
+          scope: CONTRACT_SCOPE, missing: [], setState, textKind: "", defaultHandoff: DEFAULT_CONTRACT_HANDOFF,
+        });
+        if (ok === true) out.done++;
+        else if (ok === false) out.errors++;
+      } catch (e) {
+        out.errors++;
+        console.error("[agent-followups] cobrança de contrato falhou", req.id, (e as Error).message);
       }
     }
   }
