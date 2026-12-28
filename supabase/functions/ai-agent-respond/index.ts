@@ -5,6 +5,7 @@ import { validateCallerAuth, edgeAuthMode, logAuthObservation } from "../_shared
 import { decryptSecret } from "../_shared/crypto.ts";
 import { byokBudgetExceeded, markByokInvalid, readSecretPayload } from "../_shared/intelligence/resolve-provider.ts";
 import { currentAiModel, pickAgentAiCredential } from "../_shared/intelligence/agent-ai-credential.ts";
+import { reminderInstruction } from "../_shared/documentos/lembretes.ts";
 import { DEFAULT_COMPLETE_SUMMARY, documentsStatusNote, kickoffInstruction, missingForCase, parseReadDocumentsSettings, processInboundDocuments, READ_DOCUMENTS_TOOL, type DocsAgentResult } from "../_shared/documentos/agente.ts";
 import { supabaseDocsAgentDeps } from "../_shared/documentos/agente-supabase.ts";
 import { readerTarget } from "../_shared/documentos/leitor.ts";
@@ -49,7 +50,7 @@ interface AgentRequest {
   history?: Array<{ role: string; content: string }>;
   /** Retomada automática (rotina agent-followups, só service_role): o cliente parou de responder.
    *  kind 'documents_kickoff': primeira mensagem do agente de atendimento depois da assinatura (pede os documentos). */
-  followUp?: { attempt: number; total: number; kind?: 'documents_kickoff' };
+  followUp?: { attempt: number; total: number; kind?: 'documents_kickoff' | 'documents_reminder' };
 }
 
 interface WorkingHours {
@@ -1904,13 +1905,15 @@ serve(async (req) => {
           .gt('created_at', new Date(startTime).toISOString());
         if ((newer ?? 0) > 0) return skip('superseded_by_newer_message');
       }
-      if (followUp?.kind === 'documents_kickoff') {
-        // Primeira mensagem depois da passagem: pede o que falta para este caso.
+      if (followUp?.kind === 'documents_kickoff' || followUp?.kind === 'documents_reminder') {
+        // Primeira mensagem depois da passagem, ou lembrete dentro da janela: o que falta para este caso.
         const kickSettings = parseReadDocumentsSettings((agent.tool_settings as Record<string, unknown> | null)?.[READ_DOCUMENTS_TOOL]);
         if (!kickSettings || !contactId || !((agent.enabled_tools as string[] | null) ?? []).includes(READ_DOCUMENTS_TOOL)) return skip('kickoff_without_documents');
         const kickDeps = supabaseDocsAgentDeps(supabase, { organizationId, contactId, threadId, integrationSlug: '', supabaseUrl: Deno.env.get('SUPABASE_URL')! });
         const known = await kickDeps.knownTypes();
-        message = kickoffInstruction(await missingForCase(kickDeps, kickSettings, (c) => known.find((t) => t.code === c)?.name ?? c));
+        const missingNow = await missingForCase(kickDeps, kickSettings, (c) => known.find((t) => t.code === c)?.name ?? c);
+        if (followUp.kind === 'documents_reminder' && !missingNow.length) return skip('reminder_nothing_missing');
+        message = followUp.kind === 'documents_reminder' ? reminderInstruction(missingNow) : kickoffInstruction(missingNow);
       } else if (followUp) {
         // Não é mensagem do cliente: instrução para o agente escrever a retomada.
         message = followUpInstruction(followUp.attempt, followUp.total);
