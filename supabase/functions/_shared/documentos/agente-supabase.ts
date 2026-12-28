@@ -15,26 +15,41 @@ export function supabaseDocsAgentDeps(admin: any, ctx: {
   supabaseUrl: string;
 }): DocsAgentDeps {
   const { organizationId, contactId, threadId } = ctx;
+  const lastOutboundAt = async (): Promise<string | null> => {
+    const { data } = await admin.from("messages").select("created_at")
+      .eq("thread_id", threadId).eq("direction", "outbound").is("deleted_at", null)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    return data?.created_at ?? null;
+  };
   return {
+    async lastReplyAt() {
+      return await lastOutboundAt();
+    },
     async pendingMedia(limit) {
-      const { data: lastOut } = await admin.from("messages").select("created_at")
-        .eq("thread_id", threadId).eq("direction", "outbound").is("deleted_at", null)
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const since = await lastOutboundAt();
       let q = admin.from("messages").select("id, media_urls, media_type, created_at")
         .eq("thread_id", threadId).eq("direction", "inbound").is("deleted_at", null)
         .or("media_type.ilike.image%,media_type.ilike.document%")
         .order("created_at", { ascending: true }).limit(limit * 2);
-      if (lastOut?.created_at) q = q.gt("created_at", lastOut.created_at);
+      if (since) q = q.gt("created_at", since);
       const { data: rows } = await q;
       const media: InboundMedia[] = (rows ?? [])
         .map((r: any) => ({ id: r.id as string, url: Array.isArray(r.media_urls) ? String(r.media_urls[0] ?? "") : "" }))
         .filter((m: InboundMedia) => m.url);
       if (!media.length) return [];
-      const { data: done } = await admin.from("documents").select("external_ref")
+      const { data: done } = await admin.from("documents")
+        .select("external_ref, ai_reading, document_types!inner(name)")
         .eq("organization_id", organizationId).eq("external_source", EXTERNAL_SOURCE)
         .in("external_ref", media.map((m) => m.id));
-      const stored = new Set((done ?? []).map((d: any) => d.external_ref));
-      return media.filter((m) => !stored.has(m.id)).slice(0, limit);
+      const byRef = new Map((done ?? []).map((d: any) => [d.external_ref, d]));
+      const out: InboundMedia[] = [];
+      let toRead = 0;
+      for (const m of media) {
+        const d: any = byRef.get(m.id);
+        if (d) out.push({ ...m, stored: { typeName: d.document_types.name, lado: d.ai_reading?.lado ?? null } });
+        else if (toRead < limit) { out.push(m); toRead++; }
+      }
+      return out;
     },
     async knownTypes() {
       const { data } = await admin.from("organization_document_types")
