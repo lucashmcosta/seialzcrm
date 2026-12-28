@@ -72,6 +72,11 @@ interface ToolResult {
  * respostas curtas mandadas com 5 s de intervalo ("Sim", "Como porteiro") recebiam uma resposta cada.
  */
 const BURST_WAIT_MS = 10000;
+/**
+ * Com a conferência de documentos, foto ou PDF espera mais: frente e verso chegam com 10 a 20 s
+ * de intervalo (o envio de cada foto demora), e responder no meio pedia o lado que estava chegando.
+ */
+const MEDIA_BURST_WAIT_MS = 30000;
 /** Mensagens da conversa que o agente lê. Com 20, ele esquecia o começo e repetia perguntas. */
 const HISTORY_LIMIT = 80;
 
@@ -1886,7 +1891,13 @@ serve(async (req) => {
         // "Digitando..." enquanto espera e monta a resposta: o cliente tende a esperar em vez de
         // mandar outra mensagem que se cruza com a resposta. Não segura a resposta se falhar.
         showTypingIndicator(supabase, threadId);
-        await new Promise((resolve) => setTimeout(resolve, BURST_WAIT_MS));
+        const readsDocs = ((agent.enabled_tools as string[] | null) ?? []).includes(READ_DOCUMENTS_TOOL);
+        const { data: trigger } = readsDocs
+          ? await supabase.from('messages').select('media_type').eq('thread_id', threadId).eq('direction', 'inbound')
+            .is('deleted_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle()
+          : { data: null };
+        const isFile = /^(image|document)/i.test(trigger?.media_type ?? '');
+        await new Promise((resolve) => setTimeout(resolve, isFile ? MEDIA_BURST_WAIT_MS : BURST_WAIT_MS));
         const { count: newer } = await supabase.from('messages')
           .select('id', { count: 'exact', head: true })
           .eq('thread_id', threadId).eq('direction', 'inbound').is('deleted_at', null)

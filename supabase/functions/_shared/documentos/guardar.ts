@@ -5,7 +5,7 @@
 // - "A conferir" quando está cortado, quando junta documentos de pessoas diferentes ou quando a org pede revisão de tudo.
 // Nunca lança: o resultado diz o que aconteceu.
 import { degrees, PDFDocument } from "npm:pdf-lib@1.17.1";
-import { type DocReading, verdict } from "./leitor.ts";
+import { type DocReading, OTHER, verdict } from "./leitor.ts";
 
 export interface StoreDocType {
   id: string;
@@ -22,6 +22,7 @@ export interface CurrentDoc {
   bucket: string;
   storagePath: string;
   mimeType: string | null;
+  createdAt?: string | null;
 }
 
 export interface StoreOptions {
@@ -29,6 +30,8 @@ export interface StoreOptions {
   singleSideOk?: string[];
   /** Tudo fica "a conferir" (ex.: primeiro mês de uso). */
   reviewAll?: boolean;
+  /** Última resposta antes destes arquivos: o que foi guardado depois dela veio no mesmo envio. */
+  batchSince?: string | null;
 }
 
 export type StorePlan =
@@ -81,6 +84,14 @@ export function planStore(
     const had = sidesOf(current.reading?.lado);
     const addsSide = [...newSides].some((s) => !had.has(s));
     if (addsSide) return done("merge", new Set([...had, ...newSides]));
+    // O mesmo lado de novo no mesmo envio (sem resposta no meio): a cliente mandou frente e verso e o
+    // leitor chamou os dois pelo mesmo nome. Junta como os dois lados, para a equipe conferir.
+    // Depois de uma resposta (ex.: o agente pediu outra foto), é foto refeita: substitui.
+    const sameBatch = !!opts.batchSince && !!current.createdAt && current.createdAt > opts.batchSince;
+    if (sameBatch && newSides.size > 0) {
+      reasons.push("duas fotos lidas como o mesmo lado; confira se são frente e verso");
+      return done("merge", new Set<Side>(["frente", "verso"]));
+    }
     return done("replace", newSides);
   }
   if (!type.hasTwoSides && current.reading?.nome_titular && reading.nome_titular && !samePerson(current.reading.nome_titular, reading.nome_titular)) {
@@ -169,6 +180,8 @@ export async function storeReading(deps: StoreDeps, input: StoreInput): Promise<
   const { reading } = input;
   try {
     if (await deps.alreadyStored(input.messageId)) return { status: "skipped", why: "already_stored" };
+    // Arquivo que não é nenhum tipo do catálogo: o agente diz que não é o que foi pedido (com a frase do leitor).
+    if (reading.tipo === OTHER) return { status: "skipped", why: "not_requested" };
     const type = await deps.loadType(reading.tipo);
     if (!type) return { status: "skipped", why: "unknown_type" };
     const current = type.cardinality === "single" ? await deps.loadCurrent(type.id) : null;
@@ -246,11 +259,11 @@ export function supabaseStoreDeps(admin: any, organizationId: string, contactId:
     },
     async loadCurrent(typeId) {
       const { data } = await admin.from("documents")
-        .select("id, is_incomplete, ai_reading, bucket, storage_path, mime_type")
+        .select("id, is_incomplete, ai_reading, bucket, storage_path, mime_type, created_at")
         .eq("organization_id", organizationId).eq("entity_type", "contact").eq("entity_id", contactId)
         .eq("document_type_id", typeId).eq("is_current", true).maybeSingle();
       return data
-        ? { id: data.id, isIncomplete: !!data.is_incomplete, reading: data.ai_reading ?? null, bucket: data.bucket, storagePath: data.storage_path, mimeType: data.mime_type }
+        ? { id: data.id, isIncomplete: !!data.is_incomplete, reading: data.ai_reading ?? null, bucket: data.bucket, storagePath: data.storage_path, mimeType: data.mime_type, createdAt: data.created_at ?? null }
         : null;
     },
     async download(bucket, path) {

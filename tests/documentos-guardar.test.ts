@@ -128,3 +128,25 @@ Deno.test("guardar: tipo fora do catálogo, falha de envio ou exceção viram re
   assertEquals((await storeReading(fakeDeps({ upload: async () => false }).deps, input())).status, "failed");
   assertEquals((await storeReading(fakeDeps({ loadType: () => Promise.reject(new Error("banco fora")) }).deps, input())), { status: "failed", why: "banco fora" });
 });
+
+Deno.test("RG: mesmo lado duas vezes no mesmo envio junta como frente e verso, a conferir; depois de uma resposta, substitui", () => {
+  const since = "2026-01-10T12:00:00Z";
+  const sameBatch = plan(r({ cortado: true }), REQ, RG, cur({ createdAt: "2026-01-10T12:06:07Z" }), { batchSince: since });
+  assertEquals(sameBatch, {
+    action: "merge", isIncomplete: false, bothSides: true, needsReview: true,
+    reviewReason: "documento cortado; duas fotos lidas como o mesmo lado; confira se são frente e verso",
+  });
+  // A frente guardada antes da resposta do agente: a nova é foto refeita.
+  assertEquals(plan(r(), REQ, RG, cur({ createdAt: "2026-01-10T11:59:00Z" }), { batchSince: since }).action, "replace");
+  // Sem a hora da resposta, como antes.
+  assertEquals(plan(r(), REQ, RG, cur({ createdAt: "2026-01-10T12:06:07Z" })).action, "replace");
+});
+
+Deno.test("guardar: arquivo que não é do catálogo (OUTRO) volta como não pedido, sem consultar o tipo", async () => {
+  let looked = false;
+  const out = await storeReading({ alreadyStored: async () => false, loadType: async () => { looked = true; return null; } } as never, {
+    organizationId: "o", contactId: "c", messageId: "m", media: { bytes: PNG, mimeType: "image/png" }, reading: r({ tipo: "OUTRO", lado: "nao_se_aplica" }), requested: REQ, contactName: null,
+  });
+  assertEquals(out, { status: "skipped", why: "not_requested" });
+  assertEquals(looked, false);
+});

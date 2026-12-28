@@ -106,11 +106,15 @@ export function missingGroups(groups: DocGroup[], current: CurrentDocState[], ty
 export interface InboundMedia {
   id: string;
   url: string;
+  /** Já guardado neste envio (outra chamada leu antes): entra no resumo sem ler de novo. */
+  stored?: { typeName: string; lado: string | null };
 }
 
 export interface DocsAgentDeps {
-  /** Fotos e PDFs do cliente desde a última resposta, ainda não guardados, do mais antigo ao mais novo. */
+  /** Fotos e PDFs do cliente desde a última resposta, do mais antigo ao mais novo (os já guardados vêm com `stored`). */
   pendingMedia(limit: number): Promise<InboundMedia[]>;
+  /** Hora da última resposta à cliente (o que chegou depois é o mesmo envio). */
+  lastReplyAt(): Promise<string | null>;
   knownTypes(): Promise<ReaderDocType[]>;
   fetchMedia(m: InboundMedia): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
   read(input: ReadInput): Promise<ReadOutcome>;
@@ -169,12 +173,20 @@ export async function processInboundDocuments(deps: DocsAgentDeps, ctx: DocsAgen
   const requested = requestedCodes(ctx.settings);
   const pending = await deps.pendingMedia(MAX_FILES_PER_REPLY);
   if (!pending.length) return { files: [], missing: [], note: null };
+  const batchSince = await deps.lastReplyAt();
   const known = await deps.knownTypes();
   const nameOf = (code: string) => known.find((t) => t.code === code)?.name ?? code;
   const files: FileResult[] = [];
   let anyRead = false;
 
   for (const m of pending) {
+    if (m.stored) {
+      anyRead = true;
+      const side = SIDE_WORDS[m.stored.lado ?? ""] ? ` (${SIDE_WORDS[m.stored.lado ?? ""]})` : "";
+      // O que ainda falta sai da lista abaixo (cadastro atual); esta linha só diz que o arquivo entrou.
+      files.push({ messageId: m.id, line: `${m.stored.typeName}${side}: guardado no cadastro`, stored: true });
+      continue;
+    }
     const media = await deps.fetchMedia(m);
     if (!media) {
       files.push({ messageId: m.id, line: "um arquivo que não consegui abrir (a equipe confere)", stored: false });
@@ -189,7 +201,7 @@ export async function processInboundDocuments(deps: DocsAgentDeps, ctx: DocsAgen
     const r = out.reading;
     const stored = await deps.store({
       organizationId: ctx.organizationId, contactId: ctx.contactId, messageId: m.id, media, reading: r, requested,
-      contactName: ctx.contactName, options: { singleSideOk: ctx.settings.single_side_ok, reviewAll: ctx.settings.review_all },
+      contactName: ctx.contactName, options: { singleSideOk: ctx.settings.single_side_ok, reviewAll: ctx.settings.review_all, batchSince },
     });
     const side = SIDE_WORDS[r.lado] ? ` (${SIDE_WORDS[r.lado]})` : "";
     if (stored.status === "stored") {

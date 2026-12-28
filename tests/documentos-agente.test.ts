@@ -26,18 +26,21 @@ const ok = (r: DocReading): ReadOutcome => ({ status: "read", reading: r, model:
 const ctx = { organizationId: "org", contactId: "c1", contactName: "Fulana", target: { provider: "anthropic" as const, apiKey: "k", model: "claude-haiku-5-5" }, settings: SETTINGS };
 
 /** Leitor e cadastro falsos: as leituras saem na ordem dada; o cadastro guarda o estado por tipo. */
-function fake(reads: ReadOutcome[], media = ["m1"]) {
+function fake(reads: ReadOutcome[], media: Array<string | { id: string; stored: { typeName: string; lado: string | null } }> = ["m1"]) {
   const current = new Map<string, boolean>(); // código -> incompleto
   const stamps: string[] = [];
   const usage: number[] = [];
   const readInputs: ReadInput[] = [];
+  const batchSeen: Array<string | null> = [];
   const deps: DocsAgentDeps = {
-    pendingMedia: async () => media.map((id) => ({ id, url: `https://x/${id}.png` })),
+    pendingMedia: async () => media.map((m) => (typeof m === "string" ? { id: m, url: `https://x/${m}.png` } : { ...m, url: `https://x/${m.id}.png` })),
+    lastReplyAt: async () => "2026-01-10T12:00:00Z",
     knownTypes: async () => KNOWN,
     fetchMedia: async () => ({ bytes: PNG, mimeType: "image/png" }),
     read: async (input) => { readInputs.push(input); return reads.shift() ?? { status: "not_read", reason: "ai_failure" }; },
     store: async (input: StoreInput): Promise<StoreOutcome> => {
       const r = input.reading;
+      batchSeen.push(input.options?.batchSince ?? null);
       if (!input.requested.includes(r.tipo)) return { status: "skipped", why: "not_requested" };
       if (!r.legivel) return { status: "skipped", why: "retry" };
       const had = current.get(r.tipo);
@@ -50,7 +53,7 @@ function fake(reads: ReadOutcome[], media = ["m1"]) {
     stamp: async (id, t) => { stamps.push(`${id}:${t}`); },
     logUsage: async (_m, i) => { usage.push(i); },
   };
-  return { deps, stamps, usage, readInputs };
+  return { deps, stamps, usage, readInputs, batchSeen };
 }
 
 Deno.test("configuração: sem grupos não liga; grupos sem rótulo ou sem tipo são ignorados", () => {
@@ -158,4 +161,16 @@ Deno.test("passagem: só agente de atendimento ligado e com a opção fica com a
   assert(!keepsOwner({ ...base, tool_settings: {} }));
   assert(!keepsOwner(null));
   assert(!salesHandoffEnabled({ sales_handoff: { enabled: "true" } }));
+});
+
+Deno.test("foto que outra resposta já guardou neste envio entra no resumo sem ler de novo", async () => {
+  const f = fake([ok(reading({ lado: "verso" }))], [{ id: "m1", stored: { typeName: "RG / Carteira de Identidade", lado: "frente" } }, "m2"]);
+  const out = await processInboundDocuments(f.deps, ctx);
+  assertEquals(f.readInputs.length, 1);
+  assertEquals(out.files.map((x) => x.line), [
+    "RG / Carteira de Identidade (frente): guardado no cadastro",
+    "RG / Carteira de Identidade (verso): guardado no cadastro, falta o outro lado",
+  ]);
+  assertEquals(f.batchSeen, ["2026-01-10T12:00:00Z"]);
+  assert(out.note);
 });

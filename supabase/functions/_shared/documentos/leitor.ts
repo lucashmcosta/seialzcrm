@@ -47,6 +47,8 @@ export interface DocReading {
   data_referencia: string | null;
   /** Graus no sentido horário para o texto ficar de pé. */
   giro: Rotation;
+  /** Aparece a foto do rosto da pessoa? Em documento de frente e verso, define o lado (frente = face com foto). */
+  tem_foto_rosto?: boolean;
   /** Frase curta para o cliente quando há algo a corrigir; null quando está tudo certo. */
   problema: string | null;
 }
@@ -82,7 +84,7 @@ export interface ReadInput {
 
 /** Dicas do catálogo, valem para qualquer organização que habilite o tipo. */
 const HINTS: Record<string, string> = {
-  RG: "inclui a Carteira de Identidade Nacional. No RG antigo, a frente tem foto, assinatura e digital, e o verso tem nome, filiação, datas e números",
+  RG: "inclui a Carteira de Identidade Nacional e o RG de qualquer estado, de qualquer modelo",
   CNH: "a carteira de motorista, impressa ou digital no aplicativo",
   CTPS: "a carteira de trabalho; a antiga, de papel, tem uma página com foto",
   COMPROVANTE_RESIDENCIA: "conta de luz, água, gás, telefone, internet ou fatura com endereço",
@@ -125,7 +127,8 @@ ${types.join("\n")}
 
 Campos:
 - tipo: o código do tipo. Mesmo com a foto ruim, se dá para reconhecer o formato do documento (cores, cabeçalho, disposição), informe o tipo provável.
-- lado: só para tipos que têm frente e verso; senão nao_se_aplica. Documento com foto e dados numa só face conta como frente. frente_e_verso quando os dois lados aparecem no mesmo arquivo.
+- lado: só para tipos que têm frente e verso; senão nao_se_aplica. frente é a face com a foto do rosto da pessoa; verso é a face sem foto do rosto (números, digital, QR code, observações). Vale para qualquer modelo e estado, mesmo que o documento chame as faces de outro jeito. frente_e_verso quando as duas faces aparecem no mesmo arquivo.
+- tem_foto_rosto: true quando aparece a foto do rosto da pessoa no arquivo; senão false.
 - legivel: false quando o que deveria aparecer naquele lado (nome, números, datas) não dá para ler com segurança. Um lado que não tem nome nem números, mas aparece nítido, está legível. Para ${OTHER}, diga só se a imagem está nítida.
 - cortado: true quando parte do documento ficou fora da foto ou foi cortada e falta informação.
 - nome_titular: o nome completo da pessoa a quem o documento pertence (na conta, o titular), exatamente como escrito; null se não aparece ou não dá para ler.
@@ -143,7 +146,7 @@ export function buildReaderSchema(known: ReaderDocType[]) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["tipo", "lado", "legivel", "cortado", "nome_titular", "data_referencia", "giro", "problema"],
+    required: ["tipo", "lado", "legivel", "cortado", "nome_titular", "data_referencia", "giro", "tem_foto_rosto", "problema"],
     properties: {
       tipo: { type: "string", enum: [...new Set([...known.map((t) => t.code), OTHER])] },
       lado: { type: "string", enum: [...SIDES] },
@@ -152,6 +155,7 @@ export function buildReaderSchema(known: ReaderDocType[]) {
       nome_titular: { type: ["string", "null"] },
       data_referencia: { type: ["string", "null"] },
       giro: { type: "integer", enum: [...ROTATIONS] },
+      tem_foto_rosto: { type: "boolean" },
       problema: { type: ["string", "null"] },
     },
   };
@@ -196,9 +200,15 @@ export function parseReading(text: string, known: ReaderDocType[]): DocReading |
   if (typeof o.legivel !== "boolean" || typeof o.cortado !== "boolean") return null;
   if (!strOrNull(o.nome_titular) || !strOrNull(o.data_referencia) || !strOrNull(o.problema)) return null;
   const clean = (v: string | null, max: number) => (v && v.trim() ? v.trim().slice(0, max) : null);
+  // Frente e verso pelo que a face mostra, e não pelo nome: cada modelo de RG chama as faces de um jeito,
+  // e o leitor chegou a chamar as duas faces de "frente". Toda face com foto do rosto é a frente.
+  const face = typeof o.tem_foto_rosto === "boolean" ? o.tem_foto_rosto : undefined;
+  const twoSided = known.find((t) => t.code === o.tipo)?.hasTwoSides === true;
+  const lado: Side = twoSided && face !== undefined && (o.lado === "frente" || o.lado === "verso") ? (face ? "frente" : "verso") : o.lado;
   return {
     tipo: o.tipo,
-    lado: o.lado,
+    lado,
+    ...(face !== undefined ? { tem_foto_rosto: face } : {}),
     legivel: o.legivel,
     cortado: o.cortado,
     nome_titular: clean(o.nome_titular, 200),
