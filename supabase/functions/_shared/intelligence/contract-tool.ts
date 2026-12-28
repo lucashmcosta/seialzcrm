@@ -163,6 +163,11 @@ export interface ContractToolDeps {
   opportunityFieldDefs: CustomFieldDef[];
   /** Oportunidade aberta mais recente do contato. */
   openOpportunity(): Promise<{ id: string; owner_user_id: string | null } | null>;
+  /**
+   * Sem oportunidade aberta: reabre a mais recente se foi ESTE agente que a perdeu, há pouco tempo, e a
+   * cliente continuou a conversa depois (ex.: ele entendeu errado, encerrou, e ela corrigiu). Senão, null.
+   */
+  reopenOwnLoss(): Promise<{ id: string; owner_user_id: string | null } | null>;
   /** Envio já existente desta oportunidade (o mais recente). */
   existingRequest(opportunityId: string): Promise<{ id: string; status: string } | null>;
   contact(): Promise<{ full_name: string | null; cpf: string | null; email: string | null; address_zip: string | null; address_number: string | null; address_street: string | null } | null>;
@@ -191,7 +196,7 @@ export async function runSendContract(args: any, deps: ContractToolDeps): Promis
     return { modelMessage: "Modo de teste: o CPF seria conferido e o contrato gerado e enviado agora; o link de assinatura iria logo depois da sua mensagem. Diga em uma frase curta que o contrato está pronto e que ela lê com calma e assina pelo celular." };
   }
 
-  const opp = await deps.openOpportunity();
+  const opp = await deps.openOpportunity() ?? await deps.reopenOwnLoss();
   if (!opp) return { modelMessage: `Não achei uma oportunidade aberta desta cliente. ${HANDOFF} "contrato: sem oportunidade aberta".` };
 
   // Autor do contrato: o dono da oportunidade; sem dono usável, o responsável configurado.
@@ -309,7 +314,12 @@ export interface ContractToolContext {
   rawSettings: unknown;
   supabaseUrl: string;
   serviceKey: string;
+  /** Agente que está conversando: só a perda que ele mesmo marcou pode ser reaberta. */
+  agentId?: string | null;
 }
+
+/** Perda do próprio agente reaberta pelo contrato só se for recente. */
+export const OWN_LOSS_REOPEN_DAYS = 14;
 
 export async function contractToolsForAgent(enabledTools: string[], ctx: ContractToolContext): Promise<WidgetAgentTool[]> {
   if (!enabledTools.includes(SEND_CONTRACT_TOOL)) return [];
@@ -352,6 +362,32 @@ function realDeps(ctx: ContractToolContext, fieldDefs: CustomFieldDef[]): Contra
         .eq("organization_id", org).eq("contact_id", ctx.contactId).eq("status", "open").is("deleted_at", null)
         .order("updated_at", { ascending: false }).limit(1).maybeSingle();
       return data ?? null;
+    },
+    async reopenOwnLoss() {
+      if (!ctx.contactId || !ctx.agentId) return null;
+      const { data: last } = await db.from("opportunities").select("id, owner_user_id, status")
+        .eq("organization_id", org).eq("contact_id", ctx.contactId).is("deleted_at", null)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (!last || last.status !== "lost") return null;
+      const { data: loss } = await db.from("opportunity_losses").select("lost_at, source, automation_ref")
+        .eq("organization_id", org).eq("opportunity_id", last.id).is("reopened_at", null)
+        .order("lost_at", { ascending: false }).limit(1).maybeSingle();
+      if (!loss || loss.source !== "ai_agent" || loss.automation_ref !== `agent:${ctx.agentId}`) return null;
+      if (Date.now() - Date.parse(loss.lost_at) > OWN_LOSS_REOPEN_DAYS * 86400_000) return null;
+      // A cliente escreveu depois da perda: a conversa continuou.
+      const { data: threads } = await db.from("message_threads").select("id").eq("organization_id", org).eq("contact_id", ctx.contactId);
+      const ids = (threads ?? []).map((t: { id: string }) => t.id);
+      if (!ids.length) return null;
+      const { count } = await db.from("messages").select("id", { count: "exact", head: true })
+        .in("thread_id", ids).eq("direction", "inbound").is("deleted_at", null).gt("sent_at", loss.lost_at);
+      if (!count) return null;
+      const { error } = await db.rpc("reopen_opportunity_v1", { _organization_id: org, _opportunity_id: last.id, _source: "ai_agent_contract_after_own_loss" });
+      if (error) {
+        console.warn("[send_contract] não reabriu a oportunidade perdida pelo agente", error.message);
+        return null;
+      }
+      console.log("[send_contract] oportunidade perdida pelo próprio agente reaberta para o contrato", last.id);
+      return { id: last.id, owner_user_id: last.owner_user_id };
     },
     async existingRequest(opportunityId) {
       const { data } = await db.from("signature_requests").select("id, status")
