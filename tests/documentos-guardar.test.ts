@@ -141,3 +141,12 @@ Deno.test("RG: mesmo lado duas vezes no mesmo envio junta como frente e verso, a
   // Sem a hora da resposta, como antes.
   assertEquals(plan(r(), REQ, RG, cur({ createdAt: "2026-01-10T12:06:07Z" })).action, "replace");
 });
+
+Deno.test("guardar: arquivo que não é do catálogo (OUTRO) volta como não pedido, sem consultar o tipo", async () => {
+  let looked = false;
+  const out = await storeReading({ alreadyStored: async () => false, loadType: async () => { looked = true; return null; } } as never, {
+    organizationId: "o", contactId: "c", messageId: "m", media: { bytes: PNG, mimeType: "image/png" }, reading: r({ tipo: "OUTRO", lado: "nao_se_aplica" }), requested: REQ, contactName: null,
+  });
+  assertEquals(out, { status: "skipped", why: "not_requested" });
+  assertEquals(looked, false);
+});

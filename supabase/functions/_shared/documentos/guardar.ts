@@ -5,7 +5,7 @@
 // - "A conferir" quando está cortado, quando junta documentos de pessoas diferentes ou quando a org pede revisão de tudo.
 // Nunca lança: o resultado diz o que aconteceu.
 import { degrees, PDFDocument } from "npm:pdf-lib@1.17.1";
-import { type DocReading, verdict } from "./leitor.ts";
+import { type DocReading, OTHER, verdict } from "./leitor.ts";
 
 export interface StoreDocType {
   id: string;
@@ -180,6 +180,8 @@ export async function storeReading(deps: StoreDeps, input: StoreInput): Promise<
   const { reading } = input;
   try {
     if (await deps.alreadyStored(input.messageId)) return { status: "skipped", why: "already_stored" };
+    // Arquivo que não é nenhum tipo do catálogo: o agente diz que não é o que foi pedido (com a frase do leitor).
+    if (reading.tipo === OTHER) return { status: "skipped", why: "not_requested" };
     const type = await deps.loadType(reading.tipo);
     if (!type) return { status: "skipped", why: "unknown_type" };
     const current = type.cardinality === "single" ? await deps.loadCurrent(type.id) : null;
