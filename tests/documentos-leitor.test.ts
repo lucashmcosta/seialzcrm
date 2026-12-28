@@ -120,3 +120,13 @@ Deno.test("girar e ler de novo só quando a leitura falhou e o arquivo está tor
   assert(shouldRetryRotated(reading({ tipo: OTHER, giro: 270 }), REQUESTED));
   assert(shouldRetryRotated(reading({ legivel: false, giro: 180 }), REQUESTED));
 });
+
+Deno.test("frente e verso pelo rosto: face com foto é frente, sem foto é verso, qualquer que seja o nome que o leitor deu", () => {
+  const base = { tipo: "RG", legivel: true, cortado: false, nome_titular: null, data_referencia: null, giro: 0, problema: null };
+  const p = (o: Record<string, unknown>) => parseReading(JSON.stringify({ ...base, ...o }), KNOWN)!;
+  assertEquals(p({ lado: "frente", tem_foto_rosto: false }).lado, "verso");
+  assertEquals(p({ lado: "verso", tem_foto_rosto: true }).lado, "frente");
+  assertEquals(p({ lado: "frente_e_verso", tem_foto_rosto: true }).lado, "frente_e_verso");
+  // Sem o campo (resposta antiga), vale o lado informado.
+  assertEquals(p({ lado: "frente" }).lado, "frente");
+});
