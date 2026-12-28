@@ -17,6 +17,7 @@ function fakeDeps(over: Partial<ContractToolDeps> = {}) {
     settings: { template_ids: ["tpl-1"], responsible_user_id: null, sent_stage_id: "stage-sent" },
     opportunityFieldDefs: DEFS,
     openOpportunity: async () => ({ id: "opp-1", owner_user_id: "user-1" }),
+    reopenOwnLoss: async () => null,
     existingRequest: async () => null,
     contact: async () => ({ full_name: "Maria Conceição Teste", cpf: "12345678909", email: "maria@example.com", address_zip: "01001000", address_number: "10", address_street: "Rua Exemplo" }),
     cpfVerified: async () => false,
@@ -182,4 +183,23 @@ Deno.test("helpers: datas, nomes, configuração e resultado do CPF", () => {
   assertEquals(cpfOutcome(502, { ok: false, error: "timeout" }, false).kind, "unavailable");
   const { values } = opportunityFieldValues(DEFS, { fato_gerador: "Gestação", inexistente: "x" });
   assertEquals(values.map((v) => v.value), ["Gestação"]);
+});
+
+Deno.test("sem oportunidade aberta, mas a perda foi do próprio agente e a cliente continuou: reabre e envia", async () => {
+  let reopened = 0;
+  const { deps, calls } = fakeDeps({
+    openOpportunity: async () => null,
+    reopenOwnLoss: async () => { reopened++; return { id: "opp-1", owner_user_id: "user-1" }; },
+  });
+  const out = await runSendContract(ARGS, deps);
+  assertEquals(reopened, 1);
+  assertEquals(out.clientText, "Aqui está o seu contrato para assinar: https://sign.example/s/abc");
+  assertEquals(calls.map((c) => c.action), ["prepare_contract", "send_for_signature", "get_signing_link"]);
+});
+
+Deno.test("sem oportunidade aberta e sem perda do agente para reabrir: passa para a equipe", async () => {
+  const { deps, calls } = fakeDeps({ openOpportunity: async () => null, reopenOwnLoss: async () => null });
+  const out = await runSendContract(ARGS, deps);
+  assert(out.modelMessage.includes("sem oportunidade aberta"));
+  assertEquals(calls.length, 0);
 });

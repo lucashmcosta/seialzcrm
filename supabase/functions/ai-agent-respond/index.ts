@@ -2042,7 +2042,7 @@ serve(async (req) => {
     // e só com a flag da org ligada. Para o comercial a lista volta vazia, sem consulta nenhuma.
     // Gerar e enviar o contrato (SuvSign): só com a ferramenta ligada e configurada no agente.
     widgetTools.push(...await contractToolsForAgent(toolsWithName, {
-      supabase, organizationId, contactId: contactId ?? null, isTestMode: !!isTestMode,
+      supabase, organizationId, contactId: contactId ?? null, isTestMode: !!isTestMode, agentId: agent.id,
       rawSettings: (agent.tool_settings as Record<string, unknown> | null)?.[SEND_CONTRACT_TOOL],
       supabaseUrl: Deno.env.get('SUPABASE_URL')!, serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     }));
