@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import {
-  buildReaderRequest, DEFAULT_READER_MODEL, type DocReading, IMAGE_MAX_BYTES, mediaKind, OTHER, parseReading,
+  buildReaderRequest, buildReaderUserText, DEFAULT_READER_MODEL, type DocReading, IMAGE_MAX_BYTES, mediaKind, OTHER, parseReading,
   readDocument, type ReaderDocType, readerTarget, shouldRetryRotated, verdict,
 } from "../supabase/functions/_shared/documentos/leitor.ts";
 
@@ -129,4 +129,13 @@ Deno.test("frente e verso pelo rosto: face com foto é frente, sem foto é verso
   assertEquals(p({ lado: "frente_e_verso", tem_foto_rosto: true }).lado, "frente_e_verso");
   // Sem o campo (resposta antiga), vale o lado informado.
   assertEquals(p({ lado: "frente" }).lado, "frente");
+});
+
+Deno.test("captura de tela: só entra no pedido quando a org aceita para um tipo pedido", () => {
+  const text = (ok: string[]) => buildReaderUserText(KNOWN, REQUESTED, ok);
+  assert(!text([]).includes("captura de tela"));
+  assert(!text(["PASSAPORTE"]).includes("captura de tela"));
+  const withShot = text(["COMPROVANTE_RESIDENCIA"]);
+  assert(withShot.includes("captura de tela do aplicativo ou do site da empresa vale como"));
+  assert(withShot.includes("(COMPROVANTE_RESIDENCIA)"));
 });

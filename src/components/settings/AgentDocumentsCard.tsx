@@ -54,6 +54,7 @@ interface Settings {
   single_side_ok?: string[];
   review_all?: boolean;
   complete_summary?: string;
+  screenshot_ok?: string[];
   [key: string]: unknown;
 }
 
@@ -69,6 +70,7 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
   const [reviewAll, setReviewAll] = useState(true);
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [completeSummary, setCompleteSummary] = useState('');
+  const [screenshotOk, setScreenshotOk] = useState<string[]>([]);
   const [handoff, setHandoff] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -131,11 +133,17 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
       ? s.groups.map((g) => ({ label: g.label ?? '', any_of: [...(g.any_of ?? [])], ...(g.when?.field ? { when: { field: g.when.field, in: [...(g.when.in ?? [])] } } : {}) }))
       : [{ label: '', any_of: [] }]);
     setCompleteSummary(typeof s.complete_summary === 'string' ? s.complete_summary : '');
+    setScreenshotOk(Array.isArray(s.screenshot_ok) ? s.screenshot_ok : []);
     setHandoff((agent.tool_settings?.[HANDOFF] as { enabled?: boolean } | undefined)?.enabled === true);
     setSingleSideOk(Array.isArray(s.single_side_ok) ? s.single_side_ok : []);
     setReviewAll(s.review_all !== false);
     setModel(typeof s.model === 'string' && s.model ? s.model : DEFAULT_MODEL);
   }, [agent?.id, agent?.enabled_tools, agent?.tool_settings]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const oneSidedInGroups = useMemo(() => {
+    const used = new Set(groups.flatMap((g) => g.any_of));
+    return types.filter((t) => !t.has_two_sides && used.has(t.code));
+  }, [groups, types]);
 
   const twoSidedInGroups = useMemo(() => {
     const used = new Set(groups.flatMap((g) => g.any_of));
@@ -177,6 +185,7 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
       single_side_ok: singleSideOk.filter((c) => twoSidedInGroups.some((t) => t.code === c)),
       review_all: reviewAll,
       complete_summary: completeSummary.trim() || undefined,
+      screenshot_ok: screenshotOk.filter((c) => oneSidedInGroups.some((t) => t.code === c)),
     };
     const { error } = await supabase.from('ai_agents')
       .update({
@@ -279,6 +288,21 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
               {twoSidedInGroups.map((t) => (
                 <Button key={t.code} type="button" size="sm" className="h-7 text-xs" variant={singleSideOk.includes(t.code) ? 'secondary' : 'outline'}
                   onClick={() => setSingleSideOk((prev) => (prev.includes(t.code) ? prev.filter((c) => c !== t.code) : [...prev, t.code]))}>
+                  {t.name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {oneSidedInGroups.length > 0 && (
+          <div className="space-y-2">
+            <Label>Vale captura de tela</Label>
+            <p className="text-xs text-muted-foreground">Print do aplicativo ou do site da empresa, com nome e endereço, conta como o documento (ex.: comprovante de residência).</p>
+            <div className="flex flex-wrap gap-1.5">
+              {oneSidedInGroups.map((t) => (
+                <Button key={t.code} type="button" size="sm" className="h-7 text-xs" variant={screenshotOk.includes(t.code) ? 'secondary' : 'outline'}
+                  onClick={() => setScreenshotOk((prev) => (prev.includes(t.code) ? prev.filter((c) => c !== t.code) : [...prev, t.code]))}>
                   {t.name}
                 </Button>
               ))}

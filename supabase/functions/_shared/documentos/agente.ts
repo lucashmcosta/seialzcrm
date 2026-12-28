@@ -23,6 +23,8 @@ export interface ReadDocumentsSettings {
   review_all?: boolean;
   /** Nota para a equipe quando tudo chega e a conversa volta para ela. */
   complete_summary?: string;
+  /** Tipos em que vale captura de tela do aplicativo ou site da empresa (ex.: comprovante de residência). */
+  screenshot_ok?: string[];
 }
 
 export const DEFAULT_COMPLETE_SUMMARY = "Todos os documentos pedidos chegaram e estão no cadastro, a conferir. Próximo passo com a equipe.";
@@ -48,6 +50,7 @@ export function parseReadDocumentsSettings(raw: unknown): ReadDocumentsSettings 
     groups,
     single_side_ok: strArr(o.single_side_ok),
     review_all: o.review_all === true,
+    screenshot_ok: strArr(o.screenshot_ok),
     ...(summary ? { complete_summary: summary.slice(0, 500) } : {}),
   };
 }
@@ -192,7 +195,7 @@ export async function processInboundDocuments(deps: DocsAgentDeps, ctx: DocsAgen
       files.push({ messageId: m.id, line: "um arquivo que não consegui abrir (a equipe confere)", stored: false });
       continue;
     }
-    const out = await readWithRetry(deps, { target: ctx.target, media, known, requested });
+    const out = await readWithRetry(deps, { target: ctx.target, media, known, requested, screenshotOk: ctx.settings.screenshot_ok });
     if (out.status !== "read") {
       files.push({ messageId: m.id, line: "um arquivo que não consegui conferir (a equipe confere)", stored: false });
       continue;
