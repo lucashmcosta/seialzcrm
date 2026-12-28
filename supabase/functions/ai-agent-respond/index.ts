@@ -5,7 +5,7 @@ import { validateCallerAuth, edgeAuthMode, logAuthObservation } from "../_shared
 import { decryptSecret } from "../_shared/crypto.ts";
 import { byokBudgetExceeded, markByokInvalid, readSecretPayload } from "../_shared/intelligence/resolve-provider.ts";
 import { currentAiModel, pickAgentAiCredential } from "../_shared/intelligence/agent-ai-credential.ts";
-import { parseReadDocumentsSettings, processInboundDocuments, READ_DOCUMENTS_TOOL } from "../_shared/documentos/agente.ts";
+import { DEFAULT_COMPLETE_SUMMARY, documentsStatusNote, kickoffInstruction, missingForCase, parseReadDocumentsSettings, processInboundDocuments, READ_DOCUMENTS_TOOL, type DocsAgentResult } from "../_shared/documentos/agente.ts";
 import { supabaseDocsAgentDeps } from "../_shared/documentos/agente-supabase.ts";
 import { readerTarget } from "../_shared/documentos/leitor.ts";
 import { logAiUsage } from "../_shared/intelligence/log-usage.ts";
@@ -47,8 +47,9 @@ interface AgentRequest {
   isTestMode?: boolean;
   /** Só no modo de teste: a conversa do simulador, que não existe no banco. */
   history?: Array<{ role: string; content: string }>;
-  /** Retomada automática (rotina agent-followups, só service_role): o cliente parou de responder. */
-  followUp?: { attempt: number; total: number };
+  /** Retomada automática (rotina agent-followups, só service_role): o cliente parou de responder.
+   *  kind 'documents_kickoff': primeira mensagem do agente de atendimento depois da assinatura (pede os documentos). */
+  followUp?: { attempt: number; total: number; kind?: 'documents_kickoff' };
 }
 
 interface WorkingHours {
@@ -1892,7 +1893,14 @@ serve(async (req) => {
           .gt('created_at', new Date(startTime).toISOString());
         if ((newer ?? 0) > 0) return skip('superseded_by_newer_message');
       }
-      if (followUp) {
+      if (followUp?.kind === 'documents_kickoff') {
+        // Primeira mensagem depois da passagem: pede o que falta para este caso.
+        const kickSettings = parseReadDocumentsSettings((agent.tool_settings as Record<string, unknown> | null)?.[READ_DOCUMENTS_TOOL]);
+        if (!kickSettings || !contactId || !((agent.enabled_tools as string[] | null) ?? []).includes(READ_DOCUMENTS_TOOL)) return skip('kickoff_without_documents');
+        const kickDeps = supabaseDocsAgentDeps(supabase, { organizationId, contactId, threadId, integrationSlug: '', supabaseUrl: Deno.env.get('SUPABASE_URL')! });
+        const known = await kickDeps.knownTypes();
+        message = kickoffInstruction(await missingForCase(kickDeps, kickSettings, (c) => known.find((t) => t.code === c)?.name ?? c));
+      } else if (followUp) {
         // Não é mensagem do cliente: instrução para o agente escrever a retomada.
         message = followUpInstruction(followUp.attempt, followUp.total);
       }
@@ -2310,6 +2318,32 @@ serve(async (req) => {
     const retrievedKnowledge = await searchRelevantKnowledge(supabase, searchContext, organizationId, agentId, detectedProductId);
     console.log(`📊 RAG Results: ${retrievedKnowledge.length} chunks (product: ${detectedProductId ? 'specific' : 'all'})`);
 
+    // Ferramenta "Conferir documentos": lê e guarda no cadastro os arquivos do cliente desde a última
+    // resposta, e o agente sabe o que ainda falta para o caso. Desligada = como antes.
+    const docSettings = !isTestMode && contactId && threadId && enabledTools.includes(READ_DOCUMENTS_TOOL)
+      ? parseReadDocumentsSettings((agent.tool_settings as Record<string, unknown> | null)?.[READ_DOCUMENTS_TOOL]) : null;
+    let docsRun: DocsAgentResult | null = null;
+    let docsMissing: string[] | null = null;
+    if (docSettings) {
+      try {
+        const docDeps = supabaseDocsAgentDeps(supabase, { organizationId, contactId: contactId!, threadId: threadId!, integrationSlug, supabaseUrl: Deno.env.get('SUPABASE_URL')! });
+        if (!followUp) {
+          const { data: docContact } = await supabase.from('contacts').select('full_name').eq('id', contactId).maybeSingle();
+          docsRun = await processInboundDocuments(docDeps, {
+            organizationId, contactId: contactId!, contactName: docContact?.full_name ?? null, settings: docSettings,
+            target: readerTarget(integrationSlug, configValues.api_key, docSettings.model),
+          });
+        }
+        if (docsRun?.files.length) docsMissing = docsRun.missing;
+        else {
+          const known = await docDeps.knownTypes();
+          docsMissing = await missingForCase(docDeps, docSettings, (c) => known.find((t) => t.code === c)?.name ?? c);
+        }
+      } catch (e) {
+        console.error('[ai-agent-respond] conferir documentos falhou', (e as Error).message);
+      }
+    }
+
     // 8. Build system prompt with RAG knowledge
     // As instruções das ferramentas de widget entram na parte fixa do prompt (vai para o cache).
     // Dados do Nammux só para o agente de atendimento; o comercial recebe '' e nem consulta.
@@ -2321,7 +2355,8 @@ serve(async (req) => {
       ? pendingReplyNote(messageHistory as PendingMsg[], agent.working_hours?.timezone)
       : null;
     const basePrompt = buildSystemPrompt(agent, contact, company, opportunities, enabledTools, memories, retrievedKnowledge) + processBlock
-      + (pendingNote ? `\n## ESPERA DO CLIENTE\n${pendingNote}\n` : '');
+      + (pendingNote ? `\n## ESPERA DO CLIENTE\n${pendingNote}\n` : '')
+      + (docsMissing ? `\n## DOCUMENTOS\n${documentsStatusNote(docsMissing)}\n` : '');
     const widgetPrompt = widgetToolsPrompt(widgetTools);
     const systemPrompt = !widgetPrompt ? basePrompt
       : basePrompt.includes('\n## CONTEXTO DO CONTATO') ? basePrompt.replace('\n## CONTEXTO DO CONTATO', `${widgetPrompt}\n## CONTEXTO DO CONTATO`)
@@ -2365,34 +2400,16 @@ serve(async (req) => {
         if (i === lastInbound && message.trim().slice(0, 1000) === before.trim()) message = storedMessages[i].content;
       }
     }
-    // Ferramenta "Conferir documentos": lê e guarda no cadastro os arquivos do cliente desde a última
-    // resposta e põe, no lugar do aviso de anexo, o resumo (o que entrou e o que falta). Desligada = como antes.
-    if (!followUp && !isTestMode && contactId && threadId && enabledTools.includes(READ_DOCUMENTS_TOOL)) {
-      const docSettings = parseReadDocumentsSettings((agent.tool_settings as Record<string, unknown> | null)?.[READ_DOCUMENTS_TOOL]);
-      if (docSettings) {
-        try {
-          const { data: docContact } = await supabase.from('contacts').select('full_name').eq('id', contactId).maybeSingle();
-          const docs = await processInboundDocuments(
-            supabaseDocsAgentDeps(supabase, { organizationId, contactId, threadId, integrationSlug, supabaseUrl: Deno.env.get('SUPABASE_URL')! }),
-            {
-              organizationId, contactId, contactName: docContact?.full_name ?? null, settings: docSettings,
-              target: readerTarget(integrationSlug, configValues.api_key, docSettings.model),
-            },
-          );
-          if (docs.note) {
-            const handled = new Set(docs.files.map((f) => f.messageId));
-            const idx = messageHistory.map((m: any, i: number) => (handled.has(m.id) ? i : -1)).filter((i: number) => i >= 0);
-            const lastIdx = idx[idx.length - 1];
-            for (const i of idx) {
-              storedMessages[i] = { ...storedMessages[i], content: i === lastIdx ? docs.note : '[O cliente enviou outro arquivo; a conferência está mais abaixo.]' };
-            }
-            const lastInbound = [...messageHistory].reverse().find((m: any) => m.direction === 'inbound');
-            if (lastInbound && handled.has(lastInbound.id)) message = docs.note;
-          }
-        } catch (e) {
-          console.error('[ai-agent-respond] conferir documentos falhou', (e as Error).message);
-        }
+    // A conferência dos documentos entra no lugar do aviso de anexo (o que entrou e o que falta).
+    if (docsRun?.note) {
+      const handled = new Set(docsRun.files.map((f) => f.messageId));
+      const idx = messageHistory.map((m: any, i: number) => (handled.has(m.id) ? i : -1)).filter((i: number) => i >= 0);
+      const lastIdx = idx[idx.length - 1];
+      for (const i of idx) {
+        storedMessages[i] = { ...storedMessages[i], content: i === lastIdx ? docsRun.note : '[O cliente enviou outro arquivo; a conferência está mais abaixo.]' };
       }
+      const lastInbound = [...messageHistory].reverse().find((m: any) => m.direction === 'inbound');
+      if (lastInbound && handled.has(lastInbound.id)) message = docsRun.note;
     }
     // Fora do teste, a mensagem atual pode ter se cruzado com a última resposta do agente.
     const placed = isTestMode && Array.isArray(testHistory)
@@ -3042,6 +3059,15 @@ serve(async (req) => {
         .eq('thread_id', threadId).eq('is_internal_note', true).eq('sender_agent_id', agent.id)
         .gte('created_at', new Date(startTime).toISOString());
       if (noteError) console.warn('[ai-agent-respond] não moveu a nota da passagem', noteError.message);
+    }
+
+    // Chegou o último documento pedido nesta resposta: a conversa volta para a equipe, com a nota configurada.
+    if (docSettings && docsRun?.files.some((f) => f.stored) && docsMissing?.length === 0
+      && bubbles.length > 0 && !toolsExecuted.includes('transfer_to_human')) {
+      const { error: doneError } = await supabase.rpc('fn_agent_release_thread', {
+        _thread: threadId, _reason: 'documents_complete', _summary: docSettings.complete_summary ?? DEFAULT_COMPLETE_SUMMARY,
+      });
+      if (doneError) console.warn('[ai-agent-respond] não passou a conversa com os documentos completos', doneError.message);
     }
 
     // 9. Log successful interaction (with fallback info if applicable)

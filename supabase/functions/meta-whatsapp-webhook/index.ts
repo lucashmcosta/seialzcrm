@@ -12,7 +12,7 @@
 //
 // Mídia, outbound, templates e handleStatus permanecem inalterados.
 import { metaInboundInteractiveReply } from "../_shared/whatsapp-interactive.ts";
-import { agentTypeForThread } from "../_shared/intelligence/agent-gate.ts";
+import { pickInboundAgent } from "../_shared/intelligence/inbound-agent.ts";
 import { inboundEventKey, isDuplicateAuditError } from "./audit-key.ts";
 import { classifySpecialInbound, replyTargetWamid } from "./special-inbound.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -698,22 +698,9 @@ async function triggerAiAgentOrFlagHuman(
   contactId: string,
   body: string,
 ): Promise<void> {
-  // Conversa do atendimento vai para o agente de atendimento; as outras, para o de vendas.
-  const { data: ctxThread } = threadId
-    ? await supabase.from("message_threads").select("business_context").eq("id", threadId).maybeSingle()
-    : { data: null };
-  const agentType = agentTypeForThread((ctxThread as { business_context?: string | null } | null)?.business_context);
-  const { data: aiAgents, error: agentError } = await supabase
-    .from("ai_agents")
-    .select("id, is_enabled, max_messages_per_conversation")
-    .eq("organization_id", organizationId)
-    .eq("agent_type", agentType)
-    .eq("is_enabled", true)
-    .order("created_at", { ascending: false })
-    .limit(1);
-  if (agentError) console.error("[meta-wa-webhook] ai_agents fetch error", agentError);
-
-  const aiAgent = aiAgents?.[0];
+  // Conversa do atendimento vai para o agente de atendimento; as outras, para o de vendas, salvo a
+  // conversa que o comercial passou para o atendimento (cliente que assinou, no mesmo número).
+  const aiAgent = await pickInboundAgent(supabase, organizationId, threadId);
 
   // Sem texto também chama: áudio e documento são tratados pelo agente.
   if (aiAgent) {

@@ -64,6 +64,27 @@ export function supabaseDocsAgentDeps(admin: any, ctx: {
         .eq("is_current", true);
       return (data ?? []).map((d: any) => ({ code: d.document_types.code, isIncomplete: !!d.is_incomplete }));
     },
+    async fieldValues() {
+      const { data: opp } = await admin.from("opportunities").select("id")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).is("deleted_at", null)
+        .in("status", ["open", "won"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      const ids = [contactId, ...(opp?.id ? [opp.id] : [])];
+      const { data } = await admin.from("custom_field_values")
+        .select("record_id, value, custom_field_definitions!inner(name, module, organization_id)")
+        .eq("custom_field_definitions.organization_id", organizationId).in("record_id", ids);
+      const out: Record<string, string> = {};
+      // Contato primeiro; a oportunidade, por cima.
+      for (const module of ["contacts", "opportunities"]) {
+        for (const r of (data ?? []) as any[]) {
+          const d = r.custom_field_definitions;
+          if (d?.module !== module) continue;
+          const v = r.value;
+          const text = Array.isArray(v) ? v.map(String).join(", ") : v == null ? "" : String(v).trim();
+          if (text) out[d.name] = text;
+        }
+      }
+      return out;
+    },
     async stamp(messageId, typeName) {
       const { data } = await admin.from("messages").select("metadata").eq("id", messageId).maybeSingle();
       const metadata = { ...(data?.metadata ?? {}), attached_document: { type_name: typeName, at: new Date().toISOString(), by: "ai_agent" } };

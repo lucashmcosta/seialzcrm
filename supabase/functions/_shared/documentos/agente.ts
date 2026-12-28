@@ -12,6 +12,8 @@ export interface DocGroup {
   label: string;
   /** Qualquer um destes códigos atende o grupo (ex.: RG ou CNH). */
   any_of: string[];
+  /** Só pede quando o campo personalizado (nome interno) tem um destes valores. Sem condição = sempre. */
+  when?: { field: string; in: string[] };
 }
 
 export interface ReadDocumentsSettings {
@@ -19,7 +21,11 @@ export interface ReadDocumentsSettings {
   groups: DocGroup[];
   single_side_ok?: string[];
   review_all?: boolean;
+  /** Nota para a equipe quando tudo chega e a conversa volta para ela. */
+  complete_summary?: string;
 }
+
+export const DEFAULT_COMPLETE_SUMMARY = "Todos os documentos pedidos chegaram e estão no cadastro, a conferir. Próximo passo com a equipe.";
 
 const strArr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : []);
 
@@ -27,15 +33,55 @@ const strArr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => 
 export function parseReadDocumentsSettings(raw: unknown): ReadDocumentsSettings | null {
   const o = (raw ?? {}) as Record<string, unknown>;
   const groups = (Array.isArray(o.groups) ? o.groups : [])
-    .map((g: any) => ({ label: typeof g?.label === "string" ? g.label.trim() : "", any_of: strArr(g?.any_of) }))
+    .map((g: any): DocGroup => {
+      const field = typeof g?.when?.field === "string" ? g.when.field.trim() : "";
+      const values = strArr(g?.when?.in);
+      const group: DocGroup = { label: typeof g?.label === "string" ? g.label.trim() : "", any_of: strArr(g?.any_of) };
+      if (field && values.length) group.when = { field, in: values };
+      return group;
+    })
     .filter((g) => g.label && g.any_of.length);
   if (!groups.length) return null;
+  const summary = typeof o.complete_summary === "string" ? o.complete_summary.trim() : "";
   return {
     model: typeof o.model === "string" && o.model.trim() ? o.model.trim() : undefined,
     groups,
     single_side_ok: strArr(o.single_side_ok),
     review_all: o.review_all === true,
+    ...(summary ? { complete_summary: summary.slice(0, 500) } : {}),
   };
+}
+
+const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/**
+ * Grupos que valem para este caso. Grupo com condição só entra quando o campo tem um dos valores;
+ * campo vazio ou desconhecido não pede o grupo (melhor a equipe pedir do que o agente pedir errado).
+ */
+export function activeGroups(groups: DocGroup[], fields: Record<string, string>): DocGroup[] {
+  return groups.filter((g) => {
+    if (!g.when) return true;
+    const value = fields[g.when.field];
+    return !!value && g.when.in.some((v) => norm(v) === norm(value));
+  });
+}
+
+/** Situação dos documentos para o agente (sem dados dos documentos, só o que já está e o que falta). */
+export function documentsStatusNote(missing: string[]): string {
+  return missing.length
+    ? `Documentos que ainda faltam no cadastro desta cliente: ${missing.join("; ")}. Peça só estes, ` +
+      "um pouco de cada vez se ela tiver dificuldade, e explique como mandar (foto nítida, com boa luz, documento inteiro; frente e verso quando tiver dois lados)."
+    : "Todos os documentos pedidos já estão no cadastro. Não peça mais nenhum documento.";
+}
+
+/** Primeira mensagem depois da passagem (a cliente acabou de assinar; o agradecimento já foi enviado). */
+export function kickoffInstruction(missing: string[]): string {
+  return "[A cliente acabou de assinar o contrato e a conversa passou para você, que cuida dos próximos passos. " +
+    "O agradecimento pela assinatura já foi enviado: não agradeça de novo nem fale do contrato. " +
+    (missing.length
+      ? `Escreva uma mensagem curta pedindo os documentos para darmos entrada no pedido: ${missing.join("; ")}. ` +
+        "Diga que pode mandar foto pelo WhatsApp mesmo (nítida, com boa luz, documento inteiro; frente e verso quando tiver dois lados).]"
+      : "Os documentos já estão no cadastro: diga que já recebemos tudo e que a equipe segue com o pedido.]");
 }
 
 export const requestedCodes = (s: ReadDocumentsSettings) => [...new Set(s.groups.flatMap((g) => g.any_of))];
@@ -70,6 +116,8 @@ export interface DocsAgentDeps {
   read(input: ReadInput): Promise<ReadOutcome>;
   store(input: StoreInput): Promise<StoreOutcome>;
   currentDocs(): Promise<CurrentDocState[]>;
+  /** Valores dos campos personalizados da cliente (oportunidade por cima do contato), pelo nome interno. */
+  fieldValues(): Promise<Record<string, string>>;
   stamp(messageId: string, typeName: string): Promise<void>;
   logUsage(model: string, inputTokens: number, outputTokens: number): Promise<void>;
 }
@@ -109,6 +157,12 @@ async function readWithRetry(deps: DocsAgentDeps, input: ReadInput): Promise<Rea
   if (second.status === "read" && second.usage) await deps.logUsage(second.model, second.usage.inputTokens, second.usage.outputTokens);
   // A página já foi girada: guardar com giro zero a partir do arquivo original exige somar o giro da 1ª leitura.
   return second.status === "read" ? { ...second, reading: { ...second.reading, giro: first.reading.giro } } : first;
+}
+
+/** O que falta para este caso (grupos com condição pelos campos da cliente). */
+export async function missingForCase(deps: Pick<DocsAgentDeps, "currentDocs" | "fieldValues">, settings: ReadDocumentsSettings, nameOf: (code: string) => string): Promise<string[]> {
+  const [current, fields] = await Promise.all([deps.currentDocs(), deps.fieldValues()]);
+  return missingGroups(activeGroups(settings.groups, fields), current, nameOf);
 }
 
 export async function processInboundDocuments(deps: DocsAgentDeps, ctx: DocsAgentContext): Promise<DocsAgentResult> {
@@ -152,7 +206,7 @@ export async function processInboundDocuments(deps: DocsAgentDeps, ctx: DocsAgen
     }
   }
 
-  const missing = missingGroups(ctx.settings.groups, await deps.currentDocs(), nameOf);
+  const missing = await missingForCase(deps, ctx.settings, nameOf);
   if (!anyRead) return { files, missing, note: null };
   const note = [
     "[Conferência automática dos arquivos que o cliente acabou de enviar:",
