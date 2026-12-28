@@ -33,9 +33,12 @@ const TYPED_OPTOUT = new Set(["nao tenho interesse", "nao tenho mais interesse"]
 
 /** O cliente tocou no botão de saída (ou digitou exatamente o texto dele). */
 export function isFollowUpOptOut(
-  metadata: { interactive_reply?: { id?: string | null } | null } | null | undefined,
+  metadata: { interactive_reply?: { id?: string | null; kind?: string | null; title?: string | null } | null } | null | undefined,
   content: string | null | undefined,
 ): boolean {
-  if (metadata?.interactive_reply?.id === FOLLOWUP_OPTOUT_ID) return true;
+  const reply = metadata?.interactive_reply;
+  if (reply?.id === FOLLOWUP_OPTOUT_ID) return true;
+  // Botão "Não tenho interesse" de um modelo aprovado (ex.: lembrete do contrato): o toque vale sempre.
+  if (reply?.kind === "template_button" && (TYPED_OPTOUT.has(key(reply.title)) || TYPED_OPTOUT.has(key(reply.id)))) return true;
   return TYPED_OPTOUT.has(key(content));
 }

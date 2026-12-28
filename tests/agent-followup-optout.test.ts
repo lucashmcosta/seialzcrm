@@ -40,3 +40,9 @@ Deno.test("texto digitado igual ao do botão também vale; frases parecidas não
   assertEquals(isFollowUpOptOut(null, "não tenho interesse agora, mas depois sim"), false);
   assertEquals(isFollowUpOptOut(null, null), false);
 });
+
+Deno.test("botão 'Não tenho interesse' de modelo aprovado vale sempre; outros botões não", () => {
+  assert(isFollowUpOptOut({ interactive_reply: { kind: "template_button", id: "Não tenho interesse", title: "Não tenho interesse" } }, null));
+  assert(!isFollowUpOptOut({ interactive_reply: { kind: "template_button", id: "Quero assinar", title: "Quero assinar" } }, null));
+  assert(!isFollowUpOptOut({ interactive_reply: { kind: "button", id: "x", title: "Não tenho interesse" } }, null));
+});

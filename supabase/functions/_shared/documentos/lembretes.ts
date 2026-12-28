@@ -23,7 +23,13 @@ export interface ReminderStep {
 export interface ReminderState {
   anchor: string;
   done: number[];
+  /** Qual cobrança (documentos, contrato): estado de outra cobrança não vale. Ausente = documentos. */
+  scope?: string;
+  /** Quando o último passo foi feito: o próximo espera o intervalo entre os dois passos. */
+  last_at?: string;
 }
+
+export const DOCUMENTS_SCOPE = "documents";
 
 const VARIABLES = new Set<ReminderVariable>(["first_name", "missing"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,7 +70,11 @@ export interface ReminderInput {
   localHour: number;
   /** Janela de 24 h do WhatsApp aberta (a cliente escreveu há menos de 23 h). */
   windowOpen: boolean;
+  scope?: string;
 }
+
+const sameRun = (state: ReminderState | null, anchor: string, scope: string) =>
+  !!state && state.anchor === anchor && (state.scope ?? DOCUMENTS_SCOPE) === scope;
 
 export type ReminderDecision =
   | { action: "wait" }
@@ -73,11 +83,19 @@ export type ReminderDecision =
 
 /** Próximo passo a fazer agora. Os passos já feitos desde o ponto de partida ficam no estado. */
 export function decideReminder(i: ReminderInput): ReminderDecision {
-  const done = i.state?.anchor === i.anchor ? i.state.done : [];
+  const scope = i.scope ?? DOCUMENTS_SCOPE;
+  const current = sameRun(i.state, i.anchor, scope) ? i.state! : null;
+  const done = current?.done ?? [];
   const start = Date.parse(i.anchor);
   for (const [index, step] of i.steps.entries()) {
     if (done.includes(index)) continue;
     if (i.now < start + step.after_hours * 3600_000) return { action: "wait" };
+    // Passos vencidos juntos (ex.: cobrança que começou atrasada) não saem em sequência:
+    // entre um e o seguinte, o mesmo intervalo que existe entre eles na configuração.
+    const prev = index > 0 ? i.steps[index - 1] : null;
+    if (prev && current?.last_at && i.now < Date.parse(current.last_at) + (step.after_hours - prev.after_hours) * 3600_000) {
+      return { action: "wait" };
+    }
     // Texto livre só cabe na janela; fora dela, o passo some e o próximo (modelo) cobre.
     if (step.kind === "text" && !i.windowOpen) return { action: "skip", index };
     if (i.localHour < 8 || i.localHour >= 20) return { action: "wait" };
@@ -87,9 +105,15 @@ export function decideReminder(i: ReminderInput): ReminderDecision {
 }
 
 /** Novo estado depois de fazer (ou pular) um passo. */
-export function markDone(state: ReminderState | null, anchor: string, index: number): ReminderState {
-  const done = state?.anchor === anchor ? state.done : [];
-  return { anchor, done: [...new Set([...done, index])].sort((a, b) => a - b) };
+export function markDone(state: ReminderState | null, anchor: string, index: number, opts: { scope?: string; at?: string } = {}): ReminderState {
+  const scope = opts.scope ?? DOCUMENTS_SCOPE;
+  const done = sameRun(state, anchor, scope) ? state!.done : [];
+  return {
+    anchor,
+    done: [...new Set([...done, index])].sort((a, b) => a - b),
+    ...(scope !== DOCUMENTS_SCOPE ? { scope } : {}),
+    ...(opts.at ? { last_at: opts.at } : {}),
+  };
 }
 
 /** "a, b e c" para caber na frase do modelo. */

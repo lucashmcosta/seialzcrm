@@ -55,3 +55,25 @@ Deno.test("variáveis do modelo: primeiro nome e o que falta; vazio não envia",
   assertEquals(templateValues(STEPS[1], " ", ["x"]), null);
   assertEquals(reminderInstruction(["x", "y"]).includes("x; y"), true);
 });
+
+Deno.test("passos vencidos juntos não saem em sequência: o próximo espera o intervalo da configuração", () => {
+  const steps = parseReminders([
+    { after_hours: 24, kind: "template", template_id: T1, variables: { "1": "first_name" } },
+    { after_hours: 72, kind: "template", template_id: T2, variables: { "1": "first_name" } },
+  ]);
+  const old = "2026-01-01T12:00:00Z";
+  const now = Date.parse("2026-01-10T12:00:00Z");
+  const i = { steps, anchor: old, localHour: 10, windowOpen: false, scope: "contract" };
+  assertEquals(decideReminder({ ...i, state: null, now }), { action: "run", index: 0, step: steps[0] });
+  const after = markDone(null, old, 0, { scope: "contract", at: "2026-01-10T12:00:00Z" });
+  assertEquals(decideReminder({ ...i, state: after, now: now + 10 * 60_000 }), { action: "wait" });
+  assertEquals(decideReminder({ ...i, state: after, now: now + 49 * 3600_000 }), { action: "run", index: 1, step: steps[1] });
+});
+
+Deno.test("estado de outra cobrança não vale (contrato x documentos)", () => {
+  const steps = parseReminders([{ after_hours: 24, kind: "template", template_id: T1 }]);
+  const contractDone = markDone(null, ANCHOR, 0, { scope: "contract", at: ANCHOR });
+  assertEquals(contractDone.scope, "contract");
+  assertEquals(decideReminder({ steps, state: contractDone, anchor: ANCHOR, now: at(25), localHour: 10, windowOpen: false }), { action: "run", index: 0, step: steps[0] });
+  assertEquals(decideReminder({ steps, state: contractDone, anchor: ANCHOR, now: at(25), localHour: 10, windowOpen: false, scope: "contract" }), { action: "wait" });
+});
