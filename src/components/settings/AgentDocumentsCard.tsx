@@ -38,6 +38,14 @@ interface DocType {
 interface Group {
   label: string;
   any_of: string[];
+  /** Só pede quando o campo personalizado (nome interno) tem um destes valores. */
+  when?: { field: string; in: string[] };
+}
+
+interface SelectField {
+  name: string;
+  label: string;
+  options: string[];
 }
 
 interface Settings {
@@ -45,8 +53,11 @@ interface Settings {
   groups?: Group[];
   single_side_ok?: string[];
   review_all?: boolean;
+  complete_summary?: string;
   [key: string]: unknown;
 }
+
+const HANDOFF = 'sales_handoff';
 
 export function AgentDocumentsCard({ organizationId }: { organizationId: string }) {
   const { toast } = useToast();
@@ -57,6 +68,8 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
   const [singleSideOk, setSingleSideOk] = useState<string[]>([]);
   const [reviewAll, setReviewAll] = useState(true);
   const [model, setModel] = useState(DEFAULT_MODEL);
+  const [completeSummary, setCompleteSummary] = useState('');
+  const [handoff, setHandoff] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const agentsQuery = useQuery({
@@ -84,7 +97,22 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
     },
   });
 
+  // Campos de escolha (ex.: fato gerador) para pedir um item só em alguns casos.
+  const fieldsQuery = useQuery({
+    queryKey: ['agent-documents-fields', organizationId],
+    queryFn: async (): Promise<SelectField[]> => {
+      const { data, error } = await supabase.from('custom_field_definitions')
+        .select('name, label, options, field_type' as never)
+        .eq('organization_id', organizationId).in('field_type', ['select', 'multiselect']);
+      if (error) throw error;
+      return ((data ?? []) as unknown as { name: string; label: string; options: { options?: { value: string }[] } | null }[])
+        .map((f) => ({ name: f.name, label: f.label, options: (f.options?.options ?? []).map((o) => o.value).filter(Boolean) }))
+        .filter((f) => f.options.length);
+    },
+  });
+
   const agents = useMemo(() => agentsQuery.data ?? [], [agentsQuery.data]);
+  const fields = fieldsQuery.data ?? [];
   const types = useMemo(() => typesQuery.data ?? [], [typesQuery.data]);
   const agent = agents.find((a) => a.id === agentId) ?? null;
 
@@ -99,7 +127,11 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
     if (!agent) return;
     const s = (agent.tool_settings?.[TOOL] ?? {}) as Settings;
     setEnabled((agent.enabled_tools ?? []).includes(TOOL));
-    setGroups(Array.isArray(s.groups) && s.groups.length ? s.groups.map((g) => ({ label: g.label ?? '', any_of: [...(g.any_of ?? [])] })) : [{ label: '', any_of: [] }]);
+    setGroups(Array.isArray(s.groups) && s.groups.length
+      ? s.groups.map((g) => ({ label: g.label ?? '', any_of: [...(g.any_of ?? [])], ...(g.when?.field ? { when: { field: g.when.field, in: [...(g.when.in ?? [])] } } : {}) }))
+      : [{ label: '', any_of: [] }]);
+    setCompleteSummary(typeof s.complete_summary === 'string' ? s.complete_summary : '');
+    setHandoff((agent.tool_settings?.[HANDOFF] as { enabled?: boolean } | undefined)?.enabled === true);
     setSingleSideOk(Array.isArray(s.single_side_ok) ? s.single_side_ok : []);
     setReviewAll(s.review_all !== false);
     setModel(typeof s.model === 'string' && s.model ? s.model : DEFAULT_MODEL);
@@ -117,7 +149,16 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
     const g = groups[i];
     setGroup(i, { ...g, any_of: g.any_of.includes(code) ? g.any_of.filter((c) => c !== code) : [...g.any_of, code] });
   };
-  const validGroups = groups.map((g) => ({ label: g.label.trim(), any_of: g.any_of })).filter((g) => g.label && g.any_of.length);
+  const validGroups = groups
+    .map((g) => ({ label: g.label.trim(), any_of: g.any_of, ...(g.when?.field && g.when.in.length ? { when: g.when } : {}) }))
+    .filter((g) => g.label && g.any_of.length);
+  const setWhenField = (i: number, field: string) => setGroup(i, { ...groups[i], when: field === 'always' ? undefined : { field, in: [] } });
+  const toggleWhenValue = (i: number, value: string) => {
+    const g = groups[i];
+    if (!g.when) return;
+    const has = g.when.in.includes(value);
+    setGroup(i, { ...g, when: { ...g.when, in: has ? g.when.in.filter((v) => v !== value) : [...g.when.in, value] } });
+  };
 
   const save = async () => {
     if (!agent) return;
@@ -135,9 +176,16 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
       groups: validGroups,
       single_side_ok: singleSideOk.filter((c) => twoSidedInGroups.some((t) => t.code === c)),
       review_all: reviewAll,
+      complete_summary: completeSummary.trim() || undefined,
     };
     const { error } = await supabase.from('ai_agents')
-      .update({ enabled_tools: [...tools], tool_settings: { ...(agent.tool_settings ?? {}), [TOOL]: settings } } as never)
+      .update({
+        enabled_tools: [...tools],
+        tool_settings: {
+          ...(agent.tool_settings ?? {}), [TOOL]: settings,
+          ...(agent.agent_type === 'support' ? { [HANDOFF]: { ...((agent.tool_settings?.[HANDOFF] as object) ?? {}), enabled: handoff } } : {}),
+        },
+      } as never)
       .eq('id', agent.id);
     setSaving(false);
     if (error) {
@@ -199,6 +247,23 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
                   </Button>
                 ))}
               </div>
+              {fields.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Pedir</span>
+                  <Select value={g.when?.field ?? 'always'} onValueChange={(v) => setWhenField(i, v)}>
+                    <SelectTrigger className="h-7 w-auto text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="always">sempre</SelectItem>
+                      {fields.map((f) => <SelectItem key={f.name} value={f.name}>só quando {f.label} for</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {g.when && (fields.find((f) => f.name === g.when!.field)?.options ?? []).map((o) => (
+                    <Button key={o} type="button" size="sm" className="h-7 text-xs" variant={g.when!.in.includes(o) ? 'secondary' : 'outline'} onClick={() => toggleWhenValue(i, o)}>
+                      {o}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
           <Button type="button" variant="outline" size="sm" onClick={() => setGroups((prev) => [...prev, { label: '', any_of: [] }])}>
@@ -228,6 +293,22 @@ export function AgentDocumentsCard({ organizationId }: { organizationId: string 
           </div>
           <Switch id="agent-documents-review" checked={reviewAll} onCheckedChange={setReviewAll} />
         </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="agent-documents-summary">Nota para a equipe quando tudo chegar</Label>
+          <Input id="agent-documents-summary" value={completeSummary} maxLength={500} placeholder="Todos os documentos pedidos chegaram e estão no cadastro, a conferir." onChange={(e) => setCompleteSummary(e.target.value)} />
+          <p className="text-xs text-muted-foreground">Com tudo no cadastro, a conversa volta para a equipe com esta nota.</p>
+        </div>
+
+        {agent?.agent_type === 'support' && (
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="agent-documents-handoff">Assume as clientes que assinaram com o agente comercial</Label>
+              <p className="text-xs text-muted-foreground">Para quem usa o mesmo número: depois da assinatura, a conversa passa para este agente, que pede os documentos.</p>
+            </div>
+            <Switch id="agent-documents-handoff" checked={handoff} onCheckedChange={setHandoff} />
+          </div>
+        )}
 
         <div className="space-y-2">
           <Label>Modelo do leitor</Label>

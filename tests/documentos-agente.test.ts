@@ -1,7 +1,9 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import {
-  type DocsAgentDeps, missingGroups, parseReadDocumentsSettings, processInboundDocuments, type ReadDocumentsSettings, requestedCodes,
+  activeGroups, documentsStatusNote, type DocsAgentDeps, kickoffInstruction, missingForCase, missingGroups, parseReadDocumentsSettings,
+  processInboundDocuments, type ReadDocumentsSettings, requestedCodes,
 } from "../supabase/functions/_shared/documentos/agente.ts";
+import { keepsOwner, salesHandoffEnabled } from "../supabase/functions/_shared/intelligence/inbound-agent.ts";
 import type { DocReading, ReadInput, ReadOutcome } from "../supabase/functions/_shared/documentos/leitor.ts";
 import type { StoreInput, StoreOutcome } from "../supabase/functions/_shared/documentos/guardar.ts";
 
@@ -44,6 +46,7 @@ function fake(reads: ReadOutcome[], media = ["m1"]) {
       return { status: "stored", action: had === undefined ? "insert" : "merge", documentId: "d", typeName: KNOWN.find((k) => k.code === r.tipo)!.name, isIncomplete, needsReview: false };
     },
     currentDocs: async () => [...current].map(([code, isIncomplete]) => ({ code, isIncomplete })),
+    fieldValues: async () => ({}),
     stamp: async (id, t) => { stamps.push(`${id}:${t}`); },
     logUsage: async (_m, i) => { usage.push(i); },
   };
@@ -115,4 +118,44 @@ Deno.test("documento que não foi pedido entra na nota com a frase do leitor", a
   const f = fake([ok(reading({ tipo: "OUTRO", lado: "nao_se_aplica", problema: "Isso é um comprovante de Pix; preciso do RG ou da CNH." }))]);
   const out = await processInboundDocuments(f.deps, ctx);
   assertEquals(out.files[0].line, "um arquivo que não é nenhum dos documentos pedidos. Isso é um comprovante de Pix; preciso do RG ou da CNH.");
+});
+
+const CASE_SETTINGS: ReadDocumentsSettings = {
+  groups: [
+    { label: "Documento de identidade", any_of: ["RG", "CNH"] },
+    { label: "Certidão de nascimento do bebê", any_of: ["CERTIDAO_NASCIMENTO", "CERTIDAO_NATIMORTO"], when: { field: "fato_gerador", in: ["Nascimento"] } },
+  ],
+};
+
+Deno.test("grupo com condição: só entra quando o campo tem o valor; campo vazio não pede", () => {
+  assertEquals(activeGroups(CASE_SETTINGS.groups, { fato_gerador: "nascimento " }).length, 2);
+  assertEquals(activeGroups(CASE_SETTINGS.groups, { fato_gerador: "Gestação" }).map((g) => g.label), ["Documento de identidade"]);
+  assertEquals(activeGroups(CASE_SETTINGS.groups, {}).map((g) => g.label), ["Documento de identidade"]);
+  const parsed = parseReadDocumentsSettings({ groups: [{ label: "Certidão", any_of: ["X"], when: { field: " fato_gerador ", in: ["Nascimento", ""] } }, { label: "Y", any_of: ["Z"], when: { field: "", in: ["a"] } }], complete_summary: " Falta a senha. " })!;
+  assertEquals(parsed.groups, [{ label: "Certidão", any_of: ["X"], when: { field: "fato_gerador", in: ["Nascimento"] } }, { label: "Y", any_of: ["Z"] }]);
+  assertEquals(parsed.complete_summary, "Falta a senha.");
+});
+
+Deno.test("o que falta para o caso: gestante não recebe pedido de certidão", async () => {
+  const deps = (fato: string) => ({ currentDocs: async () => [{ code: "CNH", isIncomplete: false }], fieldValues: async () => ({ fato_gerador: fato }) });
+  assertEquals(await missingForCase(deps("Gestação"), CASE_SETTINGS, (c) => c), []);
+  assertEquals(await missingForCase(deps("Nascimento"), CASE_SETTINGS, (c) => c), ["Certidão de nascimento do bebê"]);
+});
+
+Deno.test("primeira mensagem e situação: pede só o que falta, e para de pedir quando está completo", () => {
+  assertStringIncludes(kickoffInstruction(["Documento de identidade", "Comprovante de residência"]), "Documento de identidade; Comprovante de residência");
+  assertStringIncludes(kickoffInstruction(["X"]), "não agradeça de novo");
+  assertStringIncludes(kickoffInstruction([]), "já recebemos tudo");
+  assertStringIncludes(documentsStatusNote([]), "Não peça mais nenhum documento");
+  assertStringIncludes(documentsStatusNote(["Comprovante de residência"]), "Peça só estes");
+});
+
+Deno.test("passagem: só agente de atendimento ligado e com a opção fica com a conversa", () => {
+  const base = { id: "a", is_enabled: true, max_messages_per_conversation: null, agent_type: "support", tool_settings: { sales_handoff: { enabled: true } } };
+  assert(keepsOwner(base));
+  assert(!keepsOwner({ ...base, is_enabled: false }));
+  assert(!keepsOwner({ ...base, agent_type: "sdr" }));
+  assert(!keepsOwner({ ...base, tool_settings: {} }));
+  assert(!keepsOwner(null));
+  assert(!salesHandoffEnabled({ sales_handoff: { enabled: "true" } }));
 });

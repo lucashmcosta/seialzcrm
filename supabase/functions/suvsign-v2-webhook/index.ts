@@ -7,6 +7,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { hmacHex, loadV2Credentials, mapOperationStatus, suvsignFetch, timingSafeEqualHex } from "../_shared/suvsign-v2.ts";
 import { dispatchWhatsAppSend } from "../_shared/dispatch-whatsapp-send.ts";
 import { thankAfterSigned } from "../_shared/agent-signed-message.ts";
+import { salesHandoffEnabled } from "../_shared/intelligence/inbound-agent.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -152,6 +153,40 @@ async function storePdf(admin: Any, r: Any, payload: Any): Promise<{ ok: boolean
   return { ok: true };
 }
 
+/**
+ * Passa a conversa para o agente de atendimento da org com a opção sales_handoff ligada e manda a
+ * primeira mensagem dele (pede os documentos). Sem esse agente, devolve false e segue como antes.
+ */
+async function handOffToSupportAgent(admin: Any, r: Any, threadId: string): Promise<boolean> {
+  const { data: agents } = await admin.from("ai_agents").select("id, name, tool_settings")
+    .eq("organization_id", r.organization_id).eq("agent_type", "support").eq("is_enabled", true)
+    .order("created_at", { ascending: false });
+  const support = (agents ?? []).find((a: Any) => salesHandoffEnabled(a.tool_settings));
+  if (!support) return false;
+  const { error } = await admin.from("message_threads").update({
+    ai_agent_id: support.id, ai_agent_released_at: null, ai_agent_release_reason: null,
+    needs_human_attention: false, ai_followup_count: 0, ai_followup_last_at: null,
+    last_routing_decision: { action: "agent_to_agent", reason: "contract_signed", decided_at: new Date().toISOString(), agent_name: support.name },
+  }).eq("id", threadId);
+  if (error) {
+    console.warn("[suvsign-v2-webhook] passagem para o agente de atendimento falhou", error.message);
+    return false;
+  }
+  await admin.from("messages").insert({
+    organization_id: r.organization_id, thread_id: threadId, direction: "internal", is_internal_note: true,
+    sender_type: "system", sender_agent_id: support.id, sender_name: support.name, sent_at: new Date().toISOString(),
+    content: `Contrato assinado e oportunidade em Ganho. A conversa passou para o agente de atendimento (${support.name}), que pede os documentos e devolve para a equipe quando chegarem.`,
+  });
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const res = await fetch(`${url}/functions/v1/ai-agent-respond`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+    body: JSON.stringify({ agentId: support.id, contactId: r.contact_id, threadId, message: "", followUp: { attempt: 0, total: 0, kind: "documents_kickoff" } }),
+  }).catch((e) => { console.warn("[suvsign-v2-webhook] primeira mensagem do atendimento falhou", (e as Error).message); return null; });
+  if (res && !res.ok) console.warn("[suvsign-v2-webhook] primeira mensagem do atendimento recusada", res.status);
+  return true;
+}
+
 /** O agente pediu para seguir com a conversa depois da assinatura até o ganho? */
 async function keepsAgentUntilWon(admin: Any, agentId: string | null): Promise<boolean> {
   if (!agentId) return false;
@@ -252,6 +287,9 @@ async function winAfterAgentContract(admin: Any, r: Any) {
   const { data: thread } = await admin.from("message_threads").select("id, ai_agent_id")
     .eq("organization_id", r.organization_id).eq("contact_id", r.contact_id).not("ai_agent_id", "is", null)
     .order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  // Agente de atendimento com a opção "assume as clientes do comercial": com o ganho aplicado, a
+  // conversa passa para ele (em vez de ir para a equipe), que pede os documentos e devolve quando chegarem.
+  if (thread?.id && won && await handOffToSupportAgent(admin, r, thread.id)) return;
   // Opção do agente (tool_settings.send_contract.after_signed = "keep_agent_until_won"): se o ganho
   // ainda não foi aplicado (ex.: faltam documentos da regra de fechamento), a conversa fica com o
   // agente, que segue pedindo os documentos e passa para a equipe quando chegarem.
