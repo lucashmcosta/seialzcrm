@@ -5,6 +5,9 @@ import { validateCallerAuth, edgeAuthMode, logAuthObservation } from "../_shared
 import { decryptSecret } from "../_shared/crypto.ts";
 import { byokBudgetExceeded, markByokInvalid, readSecretPayload } from "../_shared/intelligence/resolve-provider.ts";
 import { currentAiModel, pickAgentAiCredential } from "../_shared/intelligence/agent-ai-credential.ts";
+import { parseReadDocumentsSettings, processInboundDocuments, READ_DOCUMENTS_TOOL } from "../_shared/documentos/agente.ts";
+import { supabaseDocsAgentDeps } from "../_shared/documentos/agente-supabase.ts";
+import { readerTarget } from "../_shared/documentos/leitor.ts";
 import { logAiUsage } from "../_shared/intelligence/log-usage.ts";
 import { estimateTextCostUsd } from "../_shared/intelligence/pricing.ts";
 import { effectiveContent, isAudioMessage } from "../_shared/intelligence/audio-content.ts";
@@ -2360,6 +2363,35 @@ serve(async (req) => {
         const before = storedMessages[i].content;
         storedMessages[i] = { ...storedMessages[i], content: `${before}\n${notes.join('\n')}` };
         if (i === lastInbound && message.trim().slice(0, 1000) === before.trim()) message = storedMessages[i].content;
+      }
+    }
+    // Ferramenta "Conferir documentos": lê e guarda no cadastro os arquivos do cliente desde a última
+    // resposta e põe, no lugar do aviso de anexo, o resumo (o que entrou e o que falta). Desligada = como antes.
+    if (!followUp && !isTestMode && contactId && threadId && enabledTools.includes(READ_DOCUMENTS_TOOL)) {
+      const docSettings = parseReadDocumentsSettings((agent.tool_settings as Record<string, unknown> | null)?.[READ_DOCUMENTS_TOOL]);
+      if (docSettings) {
+        try {
+          const { data: docContact } = await supabase.from('contacts').select('full_name').eq('id', contactId).maybeSingle();
+          const docs = await processInboundDocuments(
+            supabaseDocsAgentDeps(supabase, { organizationId, contactId, threadId, integrationSlug, supabaseUrl: Deno.env.get('SUPABASE_URL')! }),
+            {
+              organizationId, contactId, contactName: docContact?.full_name ?? null, settings: docSettings,
+              target: readerTarget(integrationSlug, configValues.api_key, docSettings.model),
+            },
+          );
+          if (docs.note) {
+            const handled = new Set(docs.files.map((f) => f.messageId));
+            const idx = messageHistory.map((m: any, i: number) => (handled.has(m.id) ? i : -1)).filter((i: number) => i >= 0);
+            const lastIdx = idx[idx.length - 1];
+            for (const i of idx) {
+              storedMessages[i] = { ...storedMessages[i], content: i === lastIdx ? docs.note : '[O cliente enviou outro arquivo; a conferência está mais abaixo.]' };
+            }
+            const lastInbound = [...messageHistory].reverse().find((m: any) => m.direction === 'inbound');
+            if (lastInbound && handled.has(lastInbound.id)) message = docs.note;
+          }
+        } catch (e) {
+          console.error('[ai-agent-respond] conferir documentos falhou', (e as Error).message);
+        }
       }
     }
     // Fora do teste, a mensagem atual pode ter se cruzado com a última resposta do agente.

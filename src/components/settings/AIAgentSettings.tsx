@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { AgentDocumentsCard } from '@/components/settings/AgentDocumentsCard';
 import { useOrganization } from '@/hooks/useOrganization';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -219,6 +220,8 @@ export function AIAgentSettings() {
           Criar novo agente
         </Button>
       )}
+
+      {organization?.id && agents.length > 0 && <AgentDocumentsCard organizationId={organization.id} />}
 
       <SDRAgentWizard
         open={wizardOpen}
