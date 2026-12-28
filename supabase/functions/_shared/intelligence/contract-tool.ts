@@ -170,6 +170,8 @@ export interface ContractToolDeps {
   reopenOwnLoss(): Promise<{ id: string; owner_user_id: string | null } | null>;
   /** Envio já existente desta oportunidade (o mais recente). */
   existingRequest(opportunityId: string): Promise<{ id: string; status: string } | null>;
+  /** A cliente mandou mensagem depois que esta resposta começou? Então a resposta da mensagem nova cuida do contrato. */
+  newerClientMessage(): Promise<boolean>;
   contact(): Promise<{ full_name: string | null; cpf: string | null; email: string | null; address_zip: string | null; address_number: string | null; address_street: string | null } | null>;
   cpfVerified(): Promise<boolean>;
   /** Membro ativo da org com e-mail válido (autor do contrato na SuvSign). */
@@ -206,7 +208,15 @@ export async function runSendContract(args: any, deps: ContractToolDeps): Promis
   if (!author) return { modelMessage: `Não há uma pessoa responsável para assinar o envio do contrato. ${HANDOFF} "contrato: sem responsável".` };
 
   // Já enviado: manda o link de novo em vez de gerar outro contrato.
+  // Duas mensagens seguidas abrem duas respostas: só a da mensagem mais nova gera o contrato.
+  if (await deps.newerClientMessage()) {
+    return { modelMessage: "A cliente acabou de mandar outra mensagem: não gere o contrato agora (a próxima resposta cuida disso). Responda só uma frase curta, sem falar do contrato." };
+  }
   const existing = await deps.existingRequest(opp.id);
+  // Em preparação (outra resposta está gerando agora): não gera outro.
+  if (existing?.status === "draft") {
+    return { modelMessage: "O contrato desta cliente está sendo gerado agora. Não gere outro: diga em uma frase curta que o contrato está saindo e o link chega em instantes." };
+  }
   if (existing && ["sent", "in_progress"].includes(existing.status)) {
     const link = await signingLink(existing.id, deps, author);
     return link
@@ -316,6 +326,9 @@ export interface ContractToolContext {
   serviceKey: string;
   /** Agente que está conversando: só a perda que ele mesmo marcou pode ser reaberta. */
   agentId?: string | null;
+  /** Conversa e início desta resposta: mensagem da cliente depois disso adia o contrato para a próxima resposta. */
+  threadId?: string | null;
+  replyStartedAt?: string | null;
 }
 
 /** Perda do próprio agente reaberta pelo contrato só se for recente. */
@@ -388,6 +401,12 @@ function realDeps(ctx: ContractToolContext, fieldDefs: CustomFieldDef[]): Contra
       }
       console.log("[send_contract] oportunidade perdida pelo próprio agente reaberta para o contrato", last.id);
       return { id: last.id, owner_user_id: last.owner_user_id };
+    },
+    async newerClientMessage() {
+      if (!ctx.threadId || !ctx.replyStartedAt) return false;
+      const { count } = await db.from("messages").select("id", { count: "exact", head: true })
+        .eq("thread_id", ctx.threadId).eq("direction", "inbound").is("deleted_at", null).gt("created_at", ctx.replyStartedAt);
+      return (count ?? 0) > 0;
     },
     async existingRequest(opportunityId) {
       const { data } = await db.from("signature_requests").select("id, status")
