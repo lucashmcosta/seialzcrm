@@ -16,6 +16,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { verifyServiceRoleAuth } from "../_shared/auth.ts";
 import { dispatchWhatsAppSend } from "../_shared/dispatch-whatsapp-send.ts";
 import { checkProactiveContact, DO_NOT_CONTACT_REASON } from "../_shared/contact-consent.ts";
+import { enabledToolFilter } from "../_shared/enabled-tools-filter.ts";
 import { SILENT_HANDOFF_AFTER_MS, shouldHandOffSilent } from "../_shared/intelligence/agent-gate.ts";
 import { missingForCase, parseReadDocumentsSettings, READ_DOCUMENTS_TOOL } from "../_shared/documentos/agente.ts";
 import { supabaseDocsAgentDeps } from "../_shared/documentos/agente-supabase.ts";
@@ -237,9 +238,10 @@ const DEFAULT_REMINDER_HANDOFF = "A cliente não mandou os documentos depois dos
 // deno-lint-ignore no-explicit-any
 async function documentReminders(supabase: any, url: string, forwardAuth: string): Promise<{ done: number; errors: number }> {
   const out = { done: 0, errors: 0 };
-  const { data: agents } = await supabase.from("ai_agents")
+  const { data: agents, error: agentsError } = await supabase.from("ai_agents")
     .select("id, name, organization_id, tool_settings, working_hours")
-    .eq("is_enabled", true).eq("agent_type", "support").contains("enabled_tools", [READ_DOCUMENTS_TOOL]);
+    .eq("is_enabled", true).eq("agent_type", "support").contains("enabled_tools", enabledToolFilter(READ_DOCUMENTS_TOOL));
+  if (agentsError) throw new Error(`agentes: ${agentsError.message}`);
   for (const agent of (agents ?? []) as any[]) {
     const raw = agent.tool_settings?.[READ_DOCUMENTS_TOOL];
     const settings = parseReadDocumentsSettings(raw);
@@ -357,9 +359,10 @@ const CONTRACT_REMINDER_MAX_AGE_DAYS = 14;
 // deno-lint-ignore no-explicit-any
 async function contractReminders(supabase: any, url: string, forwardAuth: string): Promise<{ done: number; errors: number }> {
   const out = { done: 0, errors: 0 };
-  const { data: agents } = await supabase.from("ai_agents")
+  const { data: agents, error: agentsError } = await supabase.from("ai_agents")
     .select("id, name, organization_id, tool_settings, working_hours")
-    .eq("is_enabled", true).contains("enabled_tools", ["send_contract"]);
+    .eq("is_enabled", true).contains("enabled_tools", enabledToolFilter("send_contract"));
+  if (agentsError) throw new Error(`agentes: ${agentsError.message}`);
   for (const agent of (agents ?? []) as any[]) {
     // Fora da janela não cabe texto livre: só modelo e passagem para a equipe.
     const steps = parseReminders(agent.tool_settings?.send_contract?.reminders).filter((x) => x.kind !== "text");
