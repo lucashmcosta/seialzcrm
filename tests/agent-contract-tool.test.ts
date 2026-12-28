@@ -18,6 +18,7 @@ function fakeDeps(over: Partial<ContractToolDeps> = {}) {
     opportunityFieldDefs: DEFS,
     openOpportunity: async () => ({ id: "opp-1", owner_user_id: "user-1" }),
     reopenOwnLoss: async () => null,
+    newerClientMessage: async () => false,
     existingRequest: async () => null,
     contact: async () => ({ full_name: "Maria Conceição Teste", cpf: "12345678909", email: "maria@example.com", address_zip: "01001000", address_number: "10", address_street: "Rua Exemplo" }),
     cpfVerified: async () => false,
@@ -201,5 +202,20 @@ Deno.test("sem oportunidade aberta e sem perda do agente para reabrir: passa par
   const { deps, calls } = fakeDeps({ openOpportunity: async () => null, reopenOwnLoss: async () => null });
   const out = await runSendContract(ARGS, deps);
   assert(out.modelMessage.includes("sem oportunidade aberta"));
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("mensagem nova da cliente durante a resposta: não gera contrato (a próxima resposta gera)", async () => {
+  const { deps, calls } = fakeDeps({ newerClientMessage: async () => true });
+  const out = await runSendContract(ARGS, deps);
+  assert(out.modelMessage.includes("não gere o contrato agora"));
+  assertEquals(out.clientText, undefined);
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("contrato em preparação por outra resposta: não gera outro nem manda link", async () => {
+  const { deps, calls } = fakeDeps({ existingRequest: async () => ({ id: "req-1", status: "draft" }) });
+  const out = await runSendContract(ARGS, deps);
+  assert(out.modelMessage.includes("está sendo gerado agora"));
   assertEquals(calls.length, 0);
 });
