@@ -93,8 +93,8 @@ function DocumentsGroup({
   partyName?: string | null;
   requiredItems?: OpportunityCloseItem[];
 }) {
-  const { documents, types, isLoading, upload, remove, download, getSignedUrl } = useEntityDocuments(entityType, entityId);
-  const busy = upload.isPending || remove.isPending;
+  const { documents, types, isLoading, upload, remove, markReviewed, download, getSignedUrl } = useEntityDocuments(entityType, entityId);
+  const busy = upload.isPending || remove.isPending || markReviewed.isPending;
 
   const ownerTypes = types.filter((t) => t.owner_type === entityType);
   const ownerTypeIds = new Set(ownerTypes.map((t) => t.id));
@@ -121,8 +121,20 @@ function DocumentsGroup({
   };
 
   // Ações de arquivo (ver/baixar/excluir) reaproveitadas em qualquer linha.
+  const doMarkReviewed = (doc: EntityDoc) =>
+    markReviewed.mutate(doc, { onError: (e: unknown) => toast.error((e as Error)?.message || 'Falha ao marcar como conferido') });
   const fileActions = (doc: EntityDoc) => (
     <div className="flex items-center gap-1 shrink-0">
+      {doc.needs_review && (
+        <>
+          <Badge variant="outline" className="gap-1 text-[10px] border-amber-300 text-amber-700" title={doc.review_reason ?? 'Guardado pelo agente'}>
+            <Warning className="h-3 w-3" />A conferir
+          </Badge>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => doMarkReviewed(doc)} title="Marcar como conferido">
+            <CheckCircle className="h-4 w-4" />
+          </Button>
+        </>
+      )}
       <Button type="button" variant="ghost" size="sm" onClick={() => doPreview(doc)} title="Ver"><Eye className="h-4 w-4" /></Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => download(doc)} title="Baixar"><DownloadSimple className="h-4 w-4" /></Button>
       <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => doRemove(doc)} title="Remover"><TrashSimple className="h-4 w-4" /></Button>

@@ -22,6 +22,9 @@ export interface EntityDoc {
   created_at: string;
   document_type_id: string | null;
   is_incomplete: boolean | null;
+  /** Guardado pelo agente e ainda não conferido pela equipe. */
+  needs_review?: boolean | null;
+  review_reason?: string | null;
 }
 
 // Nome de exibição/baixa: display_name gerado (2c) ⟶ original ⟶ file_name.
@@ -72,7 +75,7 @@ export function useEntityDocuments(entityType: DocEntityType, entityId?: string 
     queryFn: async () => {
       const { data, error } = await supabase
         .from('documents')
-        .select('id,file_name,display_name,original_file_name,mime_type,size_bytes,storage_path,bucket,created_at,document_type_id,is_incomplete')
+        .select('id,file_name,display_name,original_file_name,mime_type,size_bytes,storage_path,bucket,created_at,document_type_id,is_incomplete,needs_review,review_reason' as never)
         .eq('organization_id', orgId!)
         .eq('entity_type', entityType)
         .eq('entity_id', entityId!)
@@ -80,7 +83,7 @@ export function useEntityDocuments(entityType: DocEntityType, entityId?: string 
         .is('superseded_by_id', null)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return (data ?? []) as EntityDoc[];
+      return (data ?? []) as unknown as EntityDoc[];
     },
   });
 
@@ -229,6 +232,17 @@ export function useEntityDocuments(entityType: DocEntityType, entityId?: string 
     },
   });
 
+  // "Conferido": a equipe confirma o documento que o agente guardou.
+  const markReviewed = useMutation({
+    mutationFn: async (doc: EntityDoc) => {
+      const { error } = await supabase.from('documents')
+        .update({ needs_review: false, reviewed_at: new Date().toISOString(), reviewed_by_user_id: userProfile?.id ?? null } as never)
+        .eq('id', doc.id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: docsKey }),
+  });
+
   const getSignedUrl = async (doc: EntityDoc) => {
     const { data, error } = await supabase.storage.from(doc.bucket).createSignedUrl(doc.storage_path, 600);
     if (error) throw error;
@@ -248,5 +262,5 @@ export function useEntityDocuments(entityType: DocEntityType, entityId?: string 
     URL.revokeObjectURL(url);
   };
 
-  return { documents, types, isLoading, error, upload, remove, download, getSignedUrl };
+  return { documents, types, isLoading, error, upload, remove, markReviewed, download, getSignedUrl };
 }

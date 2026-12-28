@@ -1,0 +1,249 @@
+// Ferramenta "Conferir documentos" (read_documents): o agente lê as fotos e PDFs que o cliente manda,
+// guarda no cadastro do contato e diz o que ainda falta. Configuração por agente em
+// tool_settings.read_documents: grupos do que pedir (qualquer tipo do grupo atende), tipos em que
+// um lado basta, se tudo fica "a conferir" e o modelo do leitor. Os tipos vêm do catálogo habilitado.
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileText, Plus, TrashSimple } from '@phosphor-icons/react';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+
+const TOOL = 'read_documents';
+const DEFAULT_MODEL = 'claude-haiku-5-5';
+const MODELS = [
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (padrão, mais barato)' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+];
+
+interface AgentRow {
+  id: string;
+  name: string;
+  agent_type: string | null;
+  enabled_tools: string[] | null;
+  tool_settings: Record<string, unknown> | null;
+}
+
+interface DocType {
+  code: string;
+  name: string;
+  has_two_sides: boolean;
+}
+
+interface Group {
+  label: string;
+  any_of: string[];
+}
+
+interface Settings {
+  model?: string;
+  groups?: Group[];
+  single_side_ok?: string[];
+  review_all?: boolean;
+  [key: string]: unknown;
+}
+
+export function AgentDocumentsCard({ organizationId }: { organizationId: string }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [agentId, setAgentId] = useState('');
+  const [enabled, setEnabled] = useState(false);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [singleSideOk, setSingleSideOk] = useState<string[]>([]);
+  const [reviewAll, setReviewAll] = useState(true);
+  const [model, setModel] = useState(DEFAULT_MODEL);
+  const [saving, setSaving] = useState(false);
+
+  const agentsQuery = useQuery({
+    queryKey: ['agent-documents-agents', organizationId],
+    queryFn: async (): Promise<AgentRow[]> => {
+      const { data, error } = await supabase.from('ai_agents')
+        .select('id, name, agent_type, enabled_tools, tool_settings' as never)
+        .eq('organization_id', organizationId)
+        .order('is_enabled', { ascending: false }).order('created_at', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as unknown as AgentRow[];
+    },
+  });
+
+  const typesQuery = useQuery({
+    queryKey: ['agent-documents-types', organizationId],
+    queryFn: async (): Promise<DocType[]> => {
+      const { data, error } = await supabase.from('organization_document_types')
+        .select('sort_order, document_types!inner(code, name, has_two_sides, deleted_at)' as never)
+        .eq('organization_id', organizationId).eq('is_enabled', true)
+        .order('sort_order', { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as unknown as { document_types: DocType & { deleted_at: string | null } }[])
+        .map((r) => r.document_types).filter((t) => t && !t.deleted_at);
+    },
+  });
+
+  const agents = useMemo(() => agentsQuery.data ?? [], [agentsQuery.data]);
+  const types = useMemo(() => typesQuery.data ?? [], [typesQuery.data]);
+  const agent = agents.find((a) => a.id === agentId) ?? null;
+
+  // Abre no agente que já usa a ferramenta; senão no de atendimento; senão no primeiro.
+  useEffect(() => {
+    if (agentId || !agents.length) return;
+    const withTool = agents.find((a) => (a.enabled_tools ?? []).includes(TOOL));
+    setAgentId((withTool ?? agents.find((a) => a.agent_type === 'support') ?? agents[0]).id);
+  }, [agents, agentId]);
+
+  useEffect(() => {
+    if (!agent) return;
+    const s = (agent.tool_settings?.[TOOL] ?? {}) as Settings;
+    setEnabled((agent.enabled_tools ?? []).includes(TOOL));
+    setGroups(Array.isArray(s.groups) && s.groups.length ? s.groups.map((g) => ({ label: g.label ?? '', any_of: [...(g.any_of ?? [])] })) : [{ label: '', any_of: [] }]);
+    setSingleSideOk(Array.isArray(s.single_side_ok) ? s.single_side_ok : []);
+    setReviewAll(s.review_all !== false);
+    setModel(typeof s.model === 'string' && s.model ? s.model : DEFAULT_MODEL);
+  }, [agent?.id, agent?.enabled_tools, agent?.tool_settings]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const twoSidedInGroups = useMemo(() => {
+    const used = new Set(groups.flatMap((g) => g.any_of));
+    return types.filter((t) => t.has_two_sides && used.has(t.code));
+  }, [groups, types]);
+
+  if (!agents.length) return null;
+
+  const setGroup = (i: number, g: Group) => setGroups((prev) => prev.map((x, j) => (j === i ? g : x)));
+  const toggleCode = (i: number, code: string) => {
+    const g = groups[i];
+    setGroup(i, { ...g, any_of: g.any_of.includes(code) ? g.any_of.filter((c) => c !== code) : [...g.any_of, code] });
+  };
+  const validGroups = groups.map((g) => ({ label: g.label.trim(), any_of: g.any_of })).filter((g) => g.label && g.any_of.length);
+
+  const save = async () => {
+    if (!agent) return;
+    if (enabled && !validGroups.length) {
+      toast({ title: 'Diga o que o agente deve pedir', description: 'Cada grupo precisa de um nome e de pelo menos um tipo de documento.', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    const tools = new Set(agent.enabled_tools ?? []);
+    if (enabled) tools.add(TOOL); else tools.delete(TOOL);
+    const saved = (agent.tool_settings?.[TOOL] ?? {}) as Settings;
+    const settings: Settings = {
+      ...saved,
+      model,
+      groups: validGroups,
+      single_side_ok: singleSideOk.filter((c) => twoSidedInGroups.some((t) => t.code === c)),
+      review_all: reviewAll,
+    };
+    const { error } = await supabase.from('ai_agents')
+      .update({ enabled_tools: [...tools], tool_settings: { ...(agent.tool_settings ?? {}), [TOOL]: settings } } as never)
+      .eq('id', agent.id);
+    setSaving(false);
+    if (error) {
+      toast({ title: 'Não foi possível salvar', description: error.message, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Conferência de documentos salva' });
+    qc.invalidateQueries({ queryKey: ['agent-documents-agents', organizationId] });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <FileText className="h-4 w-4" />
+          Conferir documentos
+        </CardTitle>
+        <CardDescription>
+          O agente lê as fotos e PDFs que o cliente manda, guarda no cadastro do contato (de pé, frente e verso num arquivo só)
+          e diz o que ainda falta. Foto ilegível ou documento errado: ele pede outra. Usa a chave de IA da organização.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="space-y-2">
+          <Label>Agente</Label>
+          <Select value={agentId} onValueChange={setAgentId}>
+            <SelectTrigger><SelectValue placeholder="Escolha o agente" /></SelectTrigger>
+            <SelectContent>
+              {agents.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="agent-documents-enabled">Agente confere e guarda os documentos</Label>
+          <Switch id="agent-documents-enabled" checked={enabled} onCheckedChange={setEnabled} />
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <Label>O que pedir</Label>
+            <p className="text-xs text-muted-foreground">Cada grupo é um item da lista. Qualquer tipo marcado no grupo atende (ex.: RG ou CNH).</p>
+          </div>
+          {types.length === 0 && (
+            <p className="text-sm text-muted-foreground">Nenhum tipo de documento habilitado. Habilite em Configurações › Documentos.</p>
+          )}
+          {groups.map((g, i) => (
+            <div key={i} className="rounded-lg border p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <Input value={g.label} maxLength={80} placeholder="Nome do item, ex.: Documento de identidade" onChange={(e) => setGroup(i, { ...g, label: e.target.value })} />
+                <Button type="button" variant="ghost" size="sm" title="Remover item" disabled={groups.length === 1} onClick={() => setGroups((prev) => prev.filter((_, j) => j !== i))}>
+                  <TrashSimple className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {types.map((t) => (
+                  <Button key={t.code} type="button" size="sm" variant={g.any_of.includes(t.code) ? 'secondary' : 'outline'} className="h-7 text-xs" onClick={() => toggleCode(i, t.code)}>
+                    {t.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" onClick={() => setGroups((prev) => [...prev, { label: '', any_of: [] }])}>
+            <Plus className="h-4 w-4 mr-1" />Adicionar item
+          </Button>
+        </div>
+
+        {twoSidedInGroups.length > 0 && (
+          <div className="space-y-2">
+            <Label>Só um lado basta</Label>
+            <p className="text-xs text-muted-foreground">Sem marcar, o agente pede frente e verso desses documentos.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {twoSidedInGroups.map((t) => (
+                <Button key={t.code} type="button" size="sm" className="h-7 text-xs" variant={singleSideOk.includes(t.code) ? 'secondary' : 'outline'}
+                  onClick={() => setSingleSideOk((prev) => (prev.includes(t.code) ? prev.filter((c) => c !== t.code) : [...prev, t.code]))}>
+                  {t.name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="agent-documents-review">Tudo fica "a conferir" pela equipe</Label>
+            <p className="text-xs text-muted-foreground">Desligado: só fica a conferir o que veio cortado ou com algo a confirmar.</p>
+          </div>
+          <Switch id="agent-documents-review" checked={reviewAll} onCheckedChange={setReviewAll} />
+        </div>
+
+        <div className="space-y-2">
+          <Label>Modelo do leitor</Label>
+          <Select value={model} onValueChange={setModel}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {MODELS.map((m) => <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">Funciona com chave do Claude. Com só a chave da OpenAI, o agente segue como hoje (a equipe confere os anexos).</p>
+        </div>
+
+        <div className="flex justify-end">
+          <Button type="button" onClick={save} disabled={saving || !agent}>{saving ? 'Salvando…' : 'Salvar'}</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,89 @@
+// Dependências reais da ferramenta "Conferir documentos" (cliente service role do Supabase).
+import { logAiUsage } from "../intelligence/log-usage.ts";
+import { estimateTextCostUsd } from "../intelligence/pricing.ts";
+import type { DocsAgentDeps, InboundMedia } from "./agente.ts";
+import { EXTERNAL_SOURCE, storeReading, supabaseStoreDeps } from "./guardar.ts";
+import { readDocument } from "./leitor.ts";
+
+const EXT_MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", pdf: "application/pdf" };
+
+export function supabaseDocsAgentDeps(admin: any, ctx: {
+  organizationId: string;
+  contactId: string;
+  threadId: string;
+  integrationSlug: string;
+  supabaseUrl: string;
+}): DocsAgentDeps {
+  const { organizationId, contactId, threadId } = ctx;
+  return {
+    async pendingMedia(limit) {
+      const { data: lastOut } = await admin.from("messages").select("created_at")
+        .eq("thread_id", threadId).eq("direction", "outbound").is("deleted_at", null)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      let q = admin.from("messages").select("id, media_urls, media_type, created_at")
+        .eq("thread_id", threadId).eq("direction", "inbound").is("deleted_at", null)
+        .or("media_type.ilike.image%,media_type.ilike.document%")
+        .order("created_at", { ascending: true }).limit(limit * 2);
+      if (lastOut?.created_at) q = q.gt("created_at", lastOut.created_at);
+      const { data: rows } = await q;
+      const media: InboundMedia[] = (rows ?? [])
+        .map((r: any) => ({ id: r.id as string, url: Array.isArray(r.media_urls) ? String(r.media_urls[0] ?? "") : "" }))
+        .filter((m: InboundMedia) => m.url);
+      if (!media.length) return [];
+      const { data: done } = await admin.from("documents").select("external_ref")
+        .eq("organization_id", organizationId).eq("external_source", EXTERNAL_SOURCE)
+        .in("external_ref", media.map((m) => m.id));
+      const stored = new Set((done ?? []).map((d: any) => d.external_ref));
+      return media.filter((m) => !stored.has(m.id)).slice(0, limit);
+    },
+    async knownTypes() {
+      const { data } = await admin.from("organization_document_types")
+        .select("is_enabled, document_types!inner(code, name, has_two_sides, deleted_at, is_active)")
+        .eq("organization_id", organizationId).eq("is_enabled", true);
+      return (data ?? [])
+        .map((r: any) => r.document_types)
+        .filter((t: any) => t && !t.deleted_at && t.is_active !== false)
+        .map((t: any) => ({ code: t.code, name: t.name, hasTwoSides: !!t.has_two_sides }));
+    },
+    async fetchMedia(m) {
+      // Só arquivos do nosso armazenamento; link externo (ex.: Twilio) fica para a equipe.
+      if (!m.url.startsWith(`${ctx.supabaseUrl}/storage/v1/object/`)) return null;
+      const res = await fetch(m.url);
+      if (!res.ok) return null;
+      const ext = m.url.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
+      const header = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      const mimeType = header && header !== "application/octet-stream" ? header : (EXT_MIME[ext] ?? "");
+      return { bytes: new Uint8Array(await res.arrayBuffer()), mimeType };
+    },
+    read: (input) => readDocument(input),
+    store: (input) => storeReading(supabaseStoreDeps(admin, organizationId, contactId), input),
+    async currentDocs() {
+      const { data } = await admin.from("documents")
+        .select("is_incomplete, document_types!inner(code)")
+        .eq("organization_id", organizationId).eq("entity_type", "contact").eq("entity_id", contactId)
+        .eq("is_current", true);
+      return (data ?? []).map((d: any) => ({ code: d.document_types.code, isIncomplete: !!d.is_incomplete }));
+    },
+    async stamp(messageId, typeName) {
+      const { data } = await admin.from("messages").select("metadata").eq("id", messageId).maybeSingle();
+      const metadata = { ...(data?.metadata ?? {}), attached_document: { type_name: typeName, at: new Date().toISOString(), by: "ai_agent" } };
+      await admin.from("messages").update({ metadata }).eq("id", messageId);
+    },
+    async logUsage(model, inputTokens, outputTokens) {
+      await logAiUsage(admin, {
+        organization_id: organizationId,
+        provider: "anthropic",
+        model,
+        source: "customer_key",
+        action: "read_document",
+        integration_slug: ctx.integrationSlug,
+        prompt_tokens: inputTokens,
+        completion_tokens: outputTokens,
+        total_tokens: inputTokens + outputTokens,
+        estimated_cost_usd: await estimateTextCostUsd(admin, "anthropic", model, inputTokens, outputTokens),
+        entity_type: "message",
+        entity_id: threadId,
+      });
+    },
+  };
+}
