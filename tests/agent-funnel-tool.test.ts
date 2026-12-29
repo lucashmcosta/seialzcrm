@@ -154,3 +154,11 @@ Deno.test("falha ao mover não deixa nota de sucesso", async () => {
   assertEquals(r.applied, false);
   assertEquals(notes, []);
 });
+
+Deno.test("perda por silêncio tem modo próprio; sem ele, segue o modo geral", () => {
+  assertEquals(parseFunnelSettings(RAW)!.silence_mode, "apply");
+  assertEquals(parseFunnelSettings({ ...RAW, mode: "shadow" })!.silence_mode, "shadow");
+  const s = parseFunnelSettings({ ...RAW, mode: "shadow", silence_mode: "apply" })!;
+  assertEquals([s.mode, s.silence_mode], ["shadow", "apply"]);
+  assertEquals(parseFunnelSettings({ ...RAW, silence_mode: "qualquer" })!.silence_mode, "apply");
+});

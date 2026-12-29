@@ -39,6 +39,8 @@ interface OutcomeDraft {
 
 interface SavedSettings {
   mode?: 'shadow' | 'apply';
+  /** Só da perda por silêncio; sem valor, segue o modo geral. */
+  silence_mode?: 'shadow' | 'apply';
   outcomes?: Array<{ key: string; label: string; description?: string; stage_id?: string | null }>;
   reply_stage_id?: string | null;
   handoff_stage_id?: string | null;
@@ -60,6 +62,7 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
   const qc = useQueryClient();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState<'shadow' | 'apply'>('shadow');
+  const [silenceMode, setSilenceMode] = useState<'shadow' | 'apply'>('shadow');
   const [outcomes, setOutcomes] = useState<OutcomeDraft[]>([]);
   const [replyStage, setReplyStage] = useState(NONE);
   const [handoffStage, setHandoffStage] = useState(NONE);
@@ -104,6 +107,7 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
     const saved = (agent.tool_settings?.[TOOL] ?? {}) as SavedSettings;
     setEnabled((agent.enabled_tools ?? []).includes(TOOL));
     setMode(saved.mode === 'apply' ? 'apply' : 'shadow');
+    setSilenceMode(saved.silence_mode ?? (saved.mode === 'apply' ? 'apply' : 'shadow'));
     setOutcomes((saved.outcomes ?? []).map((o) => ({
       key: o.key, label: o.label, description: o.description ?? '',
       action: o.stage_id ?? NONE,
@@ -148,6 +152,7 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
     if (enabled) tools.add(TOOL); else tools.delete(TOOL);
     const settings: SavedSettings = {
       mode,
+      silence_mode: silenceMode,
       outcomes: outcomes.map((o) => ({
         key: o.key || outcomeKey(o.label),
         label: o.label.trim(),
@@ -258,6 +263,13 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
               <Input className="w-24" type="number" min={24} value={silenceHours} onChange={(e) => setSilenceHours(e.target.value)} />
               <span className="text-sm text-muted-foreground">horas, nas etapas abaixo</span>
             </div>
+            <Select value={silenceMode} onValueChange={(v) => setSilenceMode(v as 'shadow' | 'apply')}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="shadow">Em teste: só deixa uma nota dizendo que perderia</SelectItem>
+                <SelectItem value="apply">Valendo: marca a oportunidade como perdida</SelectItem>
+              </SelectContent>
+            </Select>
             {stages.map((s) => (
               <div key={s.id} className="flex items-center gap-2">
                 <span className="w-40 shrink-0 truncate text-sm">{s.name}</span>
