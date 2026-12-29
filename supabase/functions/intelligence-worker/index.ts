@@ -15,6 +15,7 @@
 // claim atômico, schemas de análise, retries funcionais, idempotência.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { isOrgProviderFailure } from "../_shared/intelligence/worker-outcome.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -62,7 +63,9 @@ type OutcomeKind =
   | "http_429"
   | "http_5xx"
   | "network_error"
-  | "platform_rate_limit";
+  | "platform_rate_limit"
+  /** O provedor de IA da org recusou: conta tentativa e não aciona o freio (é da org, não da fila). */
+  | "provider_error";
 
 type JobOutcome = {
   kind: OutcomeKind;
@@ -223,6 +226,7 @@ function emptyCounters(): Record<string, number> {
     http_5xx: 0,
     network_error: 0,
     platform_rate_limit: 0,
+    provider_error: 0,
   };
 }
 
@@ -271,6 +275,10 @@ async function processJob(supabase: any, job: Job): Promise<JobOutcome> {
     if (res.status === 429) {
       await retry(supabase, job, body?.error ?? "http_429");
       return { ...base, kind: "http_429", latencyMs: Math.round(performance.now() - started) };
+    }
+    if (isOrgProviderFailure(res.status, body)) {
+      await retry(supabase, job, `provider:${body?.kind ?? res.status}`);
+      return { ...base, kind: "provider_error", latencyMs: Math.round(performance.now() - started) };
     }
     if (res.status >= 500) {
       // 5xx do runtime também é erro de plataforma, não da mensagem
