@@ -17,6 +17,7 @@ import { verifyServiceRoleAuth } from "../_shared/auth.ts";
 import { dispatchWhatsAppSend } from "../_shared/dispatch-whatsapp-send.ts";
 import { checkProactiveContact, DO_NOT_CONTACT_REASON } from "../_shared/contact-consent.ts";
 import { enabledToolFilter } from "../_shared/enabled-tools-filter.ts";
+import { silenceCandidates } from "../_shared/intelligence/silence-candidates.ts";
 import { SILENT_HANDOFF_AFTER_MS, shouldHandOffSilent } from "../_shared/intelligence/agent-gate.ts";
 import { missingForCase, parseReadDocumentsSettings, READ_DOCUMENTS_TOOL } from "../_shared/documentos/agente.ts";
 import { supabaseDocsAgentDeps } from "../_shared/documentos/agente-supabase.ts";
@@ -203,8 +204,16 @@ async function silenceLosses(supabase: any): Promise<number> {
       .lte("ai_followup_last_at", cutoff)
       // Só o que ficou em silêncio nos últimos 7 dias além do prazo: o resto é a arrumação única.
       .gte("ai_followup_last_at", new Date(now - (settings.silence_after_hours + 7 * 24) * 3600_000).toISOString())
-      .order("ai_followup_last_at", { ascending: true }).limit(50);
-    for (const t of (threads ?? []) as any[]) {
+      .order("ai_followup_last_at", { ascending: true }).limit(SILENCE_THREADS_SCAN);
+    // Conversa já perdida continua aberta (a org pode não fechar ao perder): sem este filtro ela
+    // ocupava o lote de toda rodada e as outras nunca eram vistas.
+    const ruleStages = settings.silence_rules.map((r) => r.stage_id);
+    const openContacts = await contactsWithOpenOpportunity(
+      supabase, agent.organization_id, (threads ?? []).map((t: any) => t.contact_id), ruleStages,
+    );
+    let applied = 0;
+    for (const t of silenceCandidates((threads ?? []) as any[], openContacts)) {
+      if (applied >= SILENCE_LOSSES_PER_RUN) break;
       const { data: lastIn } = await supabase.from("messages").select("sent_at")
         .eq("thread_id", t.id).eq("direction", "inbound").is("deleted_at", null)
         .order("sent_at", { ascending: false }).limit(1).maybeSingle();
@@ -225,10 +234,29 @@ async function silenceLosses(supabase: any): Promise<number> {
         reason: `sem resposta ${settings.silence_after_hours} h depois do último follow-up.`,
         description: detail?.requires_description ? `Sem resposta ${settings.silence_after_hours} h depois do último follow-up.` : null,
       });
-      if (r.applied) done++;
+      if (r.applied) { done++; applied++; }
     }
   }
   return done;
+}
+
+/** Até tantas perdas por agente em cada rodada, olhando até tantas conversas. */
+const SILENCE_LOSSES_PER_RUN = 50;
+const SILENCE_THREADS_SCAN = 500;
+
+/** Contatos com oportunidade aberta numa das etapas da regra (em lotes, para a URL não estourar). */
+// deno-lint-ignore no-explicit-any
+async function contactsWithOpenOpportunity(supabase: any, orgId: string, contactIds: (string | null)[], stageIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(contactIds.filter((c): c is string => !!c))];
+  const out = new Set<string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from("opportunities").select("contact_id")
+      .eq("organization_id", orgId).eq("status", "open").is("deleted_at", null)
+      .in("pipeline_stage_id", stageIds).in("contact_id", ids.slice(i, i + 100));
+    if (error) throw new Error(`oportunidades: ${error.message}`);
+    for (const o of (data ?? []) as { contact_id: string }[]) out.add(o.contact_id);
+  }
+  return out;
 }
 
 /** No máximo tantas ações de cobrança por execução (a rotina roda a cada 10 min). */
