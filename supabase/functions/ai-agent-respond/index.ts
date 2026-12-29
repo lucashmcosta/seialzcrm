@@ -28,6 +28,7 @@ import { lookupCepAddress, matchMaritalStatus, MARITAL_STATUS_FIELD, registratio
 import { showTypingIndicator } from "../_shared/meta-whatsapp/typing.ts";
 import { activeWidgetTools, widgetToolsPrompt, WIDGET_TOOL_NAMES, type WidgetClientMedia } from "../_shared/widgets/agent-tools.ts";
 import { contractToolsForAgent, SEND_CONTRACT_TOOL } from "../_shared/intelligence/contract-tool.ts";
+import { CONTRACT_REMINDER_REPLY_NOTE, contractReminderTemplateIds, repliesToContractReminder, stopSending } from "../_shared/intelligence/reply-guards.ts";
 import { endConversationWithLoss, loadAgentLossOptions, markLostByAgent, markLostEnabled } from "../_shared/intelligence/agent-loss.ts";
 import type { LossOptions } from "../_shared/loss-suggestion.ts";
 import { applyFunnelRule, CLASSIFY_LEAD_TOOL, funnelToolsForAgent } from "../_shared/intelligence/funnel-tool.ts";
@@ -2153,7 +2154,7 @@ serve(async (req) => {
       // Message history - OPTIMIZED LIMIT to avoid rate limits
       supabase
         .from('messages')
-        .select('id, content, direction, media_type, media_urls, created_at, sender_type, sender_user_id')
+        .select('id, content, direction, media_type, media_urls, created_at, sender_type, sender_user_id, template_id')
         .eq('thread_id', threadId)
         .is('deleted_at', null)
         .neq('direction', 'internal')
@@ -2369,9 +2370,15 @@ serve(async (req) => {
     const pendingNote = agent.agent_type === 'support'
       ? pendingReplyNote(messageHistory as PendingMsg[], agent.working_hours?.timezone)
       : null;
+    // Resposta ao lembrete do contrato: o link vai de novo pela ferramenta, não "está lá em cima".
+    const contractReminderReply = !followUp && toolsWithName.includes(SEND_CONTRACT_TOOL) && repliesToContractReminder(
+      messageHistory as Array<{ direction?: string | null; template_id?: string | null }>,
+      contractReminderTemplateIds((agent.tool_settings as Record<string, unknown> | null)?.[SEND_CONTRACT_TOOL]),
+    );
     const basePrompt = buildSystemPrompt(agent, contact, company, opportunities, enabledTools, memories, retrievedKnowledge) + processBlock
       + (pendingNote ? `\n## ESPERA DO CLIENTE\n${pendingNote}\n` : '')
-      + (docsMissing ? `\n## DOCUMENTOS\n${documentsStatusNote(docsMissing)}\n` : '');
+      + (docsMissing ? `\n## DOCUMENTOS\n${documentsStatusNote(docsMissing)}\n` : '')
+      + (contractReminderReply ? `\n## LEMBRETE DO CONTRATO\n${CONTRACT_REMINDER_REPLY_NOTE}\n` : '');
     const widgetPrompt = widgetToolsPrompt(widgetTools);
     const systemPrompt = !widgetPrompt ? basePrompt
       : basePrompt.includes('\n## CONTEXTO DO CONTATO') ? basePrompt.replace('\n## CONTEXTO DO CONTATO', `${widgetPrompt}\n## CONTEXTO DO CONTATO`)
@@ -2986,10 +2993,10 @@ serve(async (req) => {
       // Outra chamada já passou a conversa para a equipe: depois da passagem o agente não fala mais.
       if (!toolsExecuted.includes('transfer_to_human')) {
         const { data: owner } = await supabase.from('message_threads')
-          .select('ai_agent_released_at, assigned_user_id').eq('id', threadId).maybeSingle();
-        // Atendimento responde conversas que já têm responsável: só a passagem para a equipe o faz parar.
-        if (owner?.ai_agent_released_at || (agent.agent_type !== 'support' && owner?.assigned_user_id)) {
-          console.log(`[ai-agent-respond] conversa já foi para a equipe; parou em ${index}/${outgoing.length}`);
+          .select('ai_agent_id, ai_agent_released_at, assigned_user_id').eq('id', threadId).maybeSingle();
+        // Foi para a equipe ou passou para outro agente (ex.: contrato assinado → atendimento): para aqui.
+        if (stopSending(owner, agent)) {
+          console.log(`[ai-agent-respond] conversa já foi para a equipe ou para outro agente; parou em ${index}/${outgoing.length}`);
           break;
         }
       }
