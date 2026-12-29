@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert";
 import {
-  contractReminderTemplateIds, repliesToContractReminder, stopSending,
+  contractReminderTemplateIds, newerThan, repliesToContractReminder, stopSending,
 } from "../supabase/functions/_shared/intelligence/reply-guards.ts";
 
 const SALES = { id: "agente-comercial", agent_type: "sdr" };
@@ -39,4 +39,17 @@ Deno.test("resposta ao lembrete: última mensagem nossa antes das da cliente é 
   assert(!repliesToContractReminder([{ direction: "outbound", template_id: TPL }, { direction: "inbound" }], new Set()));
   // Última mensagem não é da cliente.
   assert(!repliesToContractReminder([{ direction: "outbound", template_id: TPL }], ids));
+});
+
+Deno.test("mensagem que a própria chamada leu não para a resposta; só a que chegou depois dela", () => {
+  const started = Date.parse("2026-01-10T10:00:00.000Z");
+  // A 2ª mensagem chegou 11 s depois do início, antes da marcação: a chamada a leu e marcou.
+  const answered = "2026-01-10T10:00:11.000Z";
+  const cut = newerThan(answered, started);
+  assertEquals(cut, answered);
+  assert(!(Date.parse("2026-01-10T10:00:11.000Z") > Date.parse(cut)), "a mensagem respondida não conta como nova");
+  assert(Date.parse("2026-01-10T10:00:20.000Z") > Date.parse(cut), "a que chega depois conta");
+  // Sem mensagem marcada (ex.: retomada), vale o início da chamada.
+  assertEquals(newerThan(null, started), new Date(started).toISOString());
+  assertEquals(newerThan("não é data", started), new Date(started).toISOString());
 });

@@ -28,7 +28,7 @@ import { lookupCepAddress, matchMaritalStatus, MARITAL_STATUS_FIELD, registratio
 import { showTypingIndicator } from "../_shared/meta-whatsapp/typing.ts";
 import { activeWidgetTools, widgetToolsPrompt, WIDGET_TOOL_NAMES, type WidgetClientMedia } from "../_shared/widgets/agent-tools.ts";
 import { contractToolsForAgent, SEND_CONTRACT_TOOL } from "../_shared/intelligence/contract-tool.ts";
-import { CONTRACT_REMINDER_REPLY_NOTE, contractReminderTemplateIds, repliesToContractReminder, stopSending } from "../_shared/intelligence/reply-guards.ts";
+import { CONTRACT_REMINDER_REPLY_NOTE, contractReminderTemplateIds, newerThan, repliesToContractReminder, stopSending } from "../_shared/intelligence/reply-guards.ts";
 import { endConversationWithLoss, loadAgentLossOptions, markLostByAgent, markLostEnabled } from "../_shared/intelligence/agent-loss.ts";
 import type { LossOptions } from "../_shared/loss-suggestion.ts";
 import { applyFunnelRule, applyOptOutLoss, CLASSIFY_LEAD_TOOL, funnelToolsForAgent } from "../_shared/intelligence/funnel-tool.ts";
@@ -1788,6 +1788,8 @@ serve(async (req) => {
 
   // Depois que o agente assumiu a conversa, qualquer falha passa para uma pessoa: lead nunca fica sem resposta.
   let releaseOnFailure: ((reason: string) => Promise<unknown>) | null = null;
+  // Hora da última mensagem do cliente que esta chamada leu e marcou para responder.
+  let answeredInboundAt: string | null = null;
 
   try {
     const { agentId, contactId, threadId, message: incomingMessage, isTestMode, history: testHistory, followUp }: AgentRequest = await req.json();
@@ -1919,7 +1921,7 @@ serve(async (req) => {
         // Não é mensagem do cliente: instrução para o agente escrever a retomada.
         message = followUpInstruction(followUp.attempt, followUp.total);
       }
-      const { data: latest } = followUp ? { data: null } : await supabase.from('messages').select('id, media_type, content, metadata')
+      const { data: latest } = followUp ? { data: null } : await supabase.from('messages').select('id, media_type, content, metadata, created_at')
         .eq('thread_id', threadId).eq('direction', 'inbound').is('deleted_at', null)
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       // Duas mensagens no mesmo segundo abrem duas chamadas, e nenhuma vê a outra como mais nova.
@@ -1932,6 +1934,7 @@ serve(async (req) => {
           .select('id');
         if (claimError) console.warn('[ai-agent-respond] não marcou a resposta da conversa', claimError.message);
         else if (!claimed?.length) return skip('reply_already_claimed');
+        answeredInboundAt = (latest.created_at as string | null) ?? null;
       }
       const inputKind = followUp ? 'text' : agentInputKind(latest?.media_type);
       if (inputKind === 'unsupported_media') return await handOffWithAck('unsupported_media');
@@ -3012,10 +3015,12 @@ serve(async (req) => {
         }
       }
       if (!followUp && !toolsExecuted.includes('transfer_to_human')) {
+        // Mais nova que a mensagem que esta chamada respondeu: a que chegou logo depois do início, mas
+        // antes da marcação, já foi lida e marcada por esta chamada (a outra para em reply_already_claimed).
         const { count: newerInbound } = await supabase.from('messages')
           .select('id', { count: 'exact', head: true })
           .eq('thread_id', threadId).eq('direction', 'inbound').is('deleted_at', null)
-          .gt('created_at', new Date(startTime).toISOString());
+          .gt('created_at', newerThan(answeredInboundAt, startTime));
         if ((newerInbound ?? 0) > 0) {
           console.log(`[ai-agent-respond] cliente escreveu durante a resposta; parou em ${index}/${outgoing.length}`);
           break;
