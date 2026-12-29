@@ -691,16 +691,6 @@ async function insertActivity(
   });
 }
 
-declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
-/** Mantém a função viva até o pedido em segundo plano terminar (fora do runtime da Supabase, nada). */
-function keepAlive(p: Promise<unknown>): void {
-  try {
-    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(p);
-  } catch (e) {
-    console.warn("[meta-wa-webhook] waitUntil indisponível", (e as Error).message);
-  }
-}
-
 async function triggerAiAgentOrFlagHuman(
   supabase: any,
   organizationId: string,
@@ -718,9 +708,7 @@ async function triggerAiAgentOrFlagHuman(
     try {
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-      // Sem esperar a resposta do agente, mas sem deixar o pedido se perder se esta função
-      // terminar antes de ele sair (o envio "solto" podia não chegar ao agente).
-      const call = fetch(`${supabaseUrl}/functions/v1/ai-agent-respond`, {
+      fetch(`${supabaseUrl}/functions/v1/ai-agent-respond`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -733,7 +721,6 @@ async function triggerAiAgentOrFlagHuman(
           message: body,
         }),
       }).catch((err) => console.error("[meta-wa-webhook] ai-agent-respond call failed", err));
-      keepAlive(call);
     } catch (e) {
       console.error("[meta-wa-webhook] ai-agent trigger exception", e);
     }
