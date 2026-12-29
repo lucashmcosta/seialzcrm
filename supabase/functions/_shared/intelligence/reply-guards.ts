@@ -47,3 +47,15 @@ export const CONTRACT_REMINDER_REPLY_NOTE =
   "A cliente está respondendo ao lembrete do contrato, que ela ainda não assinou. Se ela quer assinar, pediu o link " +
   "ou não acha o contrato, use agora a ferramenta send_contract: ela manda o link de novo. Não diga que o link está " +
   "nas mensagens de cima, porque ele pode estar lá há dias. Se ela disse que não tem interesse, respeite.";
+
+/**
+ * A partir de quando uma mensagem do cliente conta como "chegou durante a resposta".
+ * É a hora da mensagem que esta chamada leu e marcou para responder; sem ela, o início da chamada.
+ * Contar desde o início parava a resposta por causa de uma mensagem que a própria chamada já tinha
+ * lido (chegou logo depois do início) e a outra chamada não respondia porque a marcação era dela:
+ * a cliente ficava sem resposta.
+ */
+export function newerThan(answeredInboundAt: string | null | undefined, startedAtMs: number): string {
+  if (answeredInboundAt && Number.isFinite(Date.parse(answeredInboundAt))) return new Date(Date.parse(answeredInboundAt)).toISOString();
+  return new Date(startedAtMs).toISOString();
+}
