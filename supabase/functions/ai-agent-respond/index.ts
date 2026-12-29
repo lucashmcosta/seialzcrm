@@ -31,7 +31,7 @@ import { contractToolsForAgent, SEND_CONTRACT_TOOL } from "../_shared/intelligen
 import { CONTRACT_REMINDER_REPLY_NOTE, contractReminderTemplateIds, repliesToContractReminder, stopSending } from "../_shared/intelligence/reply-guards.ts";
 import { endConversationWithLoss, loadAgentLossOptions, markLostByAgent, markLostEnabled } from "../_shared/intelligence/agent-loss.ts";
 import type { LossOptions } from "../_shared/loss-suggestion.ts";
-import { applyFunnelRule, CLASSIFY_LEAD_TOOL, funnelToolsForAgent } from "../_shared/intelligence/funnel-tool.ts";
+import { applyFunnelRule, applyOptOutLoss, CLASSIFY_LEAD_TOOL, funnelToolsForAgent } from "../_shared/intelligence/funnel-tool.ts";
 
 /** No modo de teste nenhum arquivo é enviado: a bolha diz qual iria. */
 const mediaPlaceholder = (m: WidgetClientMedia) => `[${m.type === 'image' ? 'Imagem enviada' : 'Documento enviado'}: ${(m.caption ?? '').trim() || m.url.split('/').pop()}]`;
@@ -1992,6 +1992,17 @@ serve(async (req) => {
             p_source: 'whatsapp_button', p_source_detail: `${FOLLOWUP_OPTOUT_TITLE} (retomada do agente)`,
           });
           if (consentError) console.warn('[ai-agent-respond] não registrou a recusa de marketing', consentError.message);
+        }
+        // Funil pelo agente: quem não tem interesse perde a oportunidade (motivo escolhido no agente).
+        if (((agent.enabled_tools as string[] | null) ?? []).includes(CLASSIFY_LEAD_TOOL)) {
+          try {
+            await applyOptOutLoss({
+              supabase, organizationId, contactId: contactId ?? null, threadId: threadId ?? null, agentId: agent.id,
+              isTestMode: !!isTestMode, rawSettings: (agent.tool_settings as Record<string, unknown> | null)?.[CLASSIFY_LEAD_TOOL],
+            });
+          } catch (e) {
+            console.warn(`[${CLASSIFY_LEAD_TOOL}] perda do "não tenho interesse" falhou`, (e as Error).message);
+          }
         }
         return skip('followup_optout');
       }

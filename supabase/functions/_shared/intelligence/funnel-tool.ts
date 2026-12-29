@@ -11,7 +11,9 @@
 //   2. regra, sem o modelo: a lead respondeu (vai para reply_stage_id) ou o agente passou para a
 //      equipe sem classificar (vai para handoff_stage_id);
 //   3. regra, na rotina agent-followups: os follow-ups acabaram e a lead não respondeu por N horas
-//      (perda com o detalhe configurado para a etapa).
+//      (perda com o detalhe configurado para a etapa);
+//   4. regra, sem o modelo: a lead tocou em "Não tenho interesse" (perda com optout_detail_id, só
+//      nas etapas que têm regra de silêncio; o modo é o mesmo da perda por silêncio).
 //
 // Garantias: o agente só avança (ordem da etapa maior que a atual), nunca mexe em oportunidade
 // ganha ou perdida, e a regra de silêncio não age em conversa que está com a equipe.
@@ -50,6 +52,8 @@ export interface FunnelSettings {
   handoff_stage_id: string | null;
   silence_after_hours: number;
   silence_rules: SilenceRule[];
+  /** Motivo da perda quando a lead toca em "Não tenho interesse". Sem valor, não perde. */
+  optout_detail_id: string | null;
 }
 
 const uuidOrNull = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
@@ -85,8 +89,9 @@ export function parseFunnelSettings(raw: unknown): FunnelSettings | null {
     // Mínimo de 24 h: menos que isso perde quem só respondeu no dia seguinte.
     silence_after_hours: Number.isFinite(hours) && hours >= 24 ? Math.min(Math.round(hours), 24 * 30) : 72,
     silence_rules: rules,
+    optout_detail_id: uuidOrNull(r.optout_detail_id),
   };
-  const anything = outcomes.length || settings.reply_stage_id || settings.handoff_stage_id || rules.length;
+  const anything = outcomes.length || settings.reply_stage_id || settings.handoff_stage_id || rules.length || settings.optout_detail_id;
   return anything ? settings : null;
 }
 
@@ -154,6 +159,15 @@ export function silenceLossDetail(input: {
   if (!Number.isFinite(last) || now - last < settings.silence_after_hours * 3600_000) return null;
   if (lastInboundAt && Date.parse(lastInboundAt) > last) return null;
   return settings.silence_rules.find((r) => r.stage_id === stageId)?.detail_id ?? null;
+}
+
+/**
+ * "Não tenho interesse": perde só nas etapas que a org já escolheu para a perda automática
+ * (as da regra de silêncio). Etapas mais adiantadas (ex.: contrato enviado) ficam com a equipe.
+ */
+export function optOutLossDetail(settings: FunnelSettings, stageId: string | null): string | null {
+  if (!settings.optout_detail_id || !stageId) return null;
+  return settings.silence_rules.some((r) => r.stage_id === stageId) ? settings.optout_detail_id : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -265,7 +279,10 @@ export async function loadFunnelDeps(ctx: FunnelContext): Promise<FunnelDeps> {
   const db = ctx.supabase;
   const org = ctx.organizationId;
   const settings = parseFunnelSettings(ctx.rawSettings);
-  const detailIds = [...new Set(settings?.silence_rules.map((r) => r.detail_id) ?? [])];
+  const detailIds = [...new Set([
+    ...(settings?.silence_rules.map((r) => r.detail_id) ?? []),
+    ...(settings?.optout_detail_id ? [settings.optout_detail_id] : []),
+  ])];
   const [{ data: stages }, { data: details }] = await Promise.all([
     db.from("pipeline_stages").select("id, order_index, type").eq("organization_id", org),
     detailIds.length
@@ -374,5 +391,24 @@ export async function applyFunnelRule(kind: "reply" | "handoff", ctx: FunnelCont
     origin: kind === "reply" ? "rule_reply" : "rule_handoff",
     label: String(stage?.name ?? "próxima etapa"),
     reason: kind === "reply" ? "a lead respondeu ao agente." : "o agente passou para a equipe sem registrar a conclusão.",
+  });
+}
+
+/** A lead tocou em "Não tenho interesse": perde a oportunidade aberta, se o agente estiver configurado. */
+export async function applyOptOutLoss(ctx: FunnelContext): Promise<void> {
+  if (ctx.isTestMode) return;
+  const settings = parseFunnelSettings(ctx.rawSettings);
+  if (!settings?.optout_detail_id) return;
+  const deps = await loadFunnelDeps(ctx);
+  const opp = await deps.openOpportunity();
+  const detailId = optOutLossDetail(settings, opp?.pipeline_stage_id ?? null);
+  if (!detailId) return;
+  const action = decideLoss(opp, deps.stages, detailId, [settings.optout_detail_id]);
+  const detail = deps.lossDetails.find((d) => d.id === detailId);
+  if (!detail) return; // Motivo desativado ou de outra org.
+  await applyFunnelAction(deps, settings.silence_mode, opp, action, {
+    origin: "rule_optout", label: detail.name, detailName: detail.name,
+    reason: 'a lead tocou em "Não tenho interesse".',
+    description: detail.requires_description ? 'A lead tocou em "Não tenho interesse".' : null,
   });
 }

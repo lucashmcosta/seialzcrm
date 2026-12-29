@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   applyFunnelAction, decideLoss, decideMove, type FunnelDeps, type FunnelSettings, parseFunnelSettings, runClassifyLead,
-  silenceLossDetail, type StageInfo,
+  optOutLossDetail, silenceLossDetail, type StageInfo,
 } from "../supabase/functions/_shared/intelligence/funnel-tool.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -161,4 +161,18 @@ Deno.test("perda por silêncio tem modo próprio; sem ele, segue o modo geral", 
   const s = parseFunnelSettings({ ...RAW, mode: "shadow", silence_mode: "apply" })!;
   assertEquals([s.mode, s.silence_mode], ["shadow", "apply"]);
   assertEquals(parseFunnelSettings({ ...RAW, silence_mode: "qualquer" })!.silence_mode, "apply");
+});
+
+Deno.test('"não tenho interesse" perde só com motivo escolhido e só nas etapas da perda por silêncio', () => {
+  assertEquals(parseFunnelSettings(RAW)!.optout_detail_id, null);
+  const s = parseFunnelSettings({ ...RAW, optout_detail_id: D_SILENCIO })!;
+  assertEquals(s.optout_detail_id, D_SILENCIO);
+  assertEquals(parseFunnelSettings({ ...RAW, optout_detail_id: "nao-e-uuid" })!.optout_detail_id, null);
+  const stagesWithRule = s.silence_rules.map((r) => r.stage_id);
+  for (const stage of stagesWithRule) assertEquals(optOutLossDetail(s, stage), D_SILENCIO);
+  assertEquals(optOutLossDetail(s, CONTRATO), null);
+  assertEquals(optOutLossDetail(s, null), null);
+  assertEquals(optOutLossDetail(parseFunnelSettings(RAW)!, stagesWithRule[0]), null);
+  // Só o motivo do "não tenho interesse" já basta para valer a configuração.
+  assertEquals(parseFunnelSettings({ optout_detail_id: D_SILENCIO })!.optout_detail_id, D_SILENCIO);
 });
