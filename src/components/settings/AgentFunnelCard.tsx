@@ -46,6 +46,8 @@ interface SavedSettings {
   handoff_stage_id?: string | null;
   silence_after_hours?: number;
   silence_rules?: Array<{ stage_id: string; detail_id: string }>;
+  /** Motivo da perda quando a lead toca em "Não tenho interesse"; sem valor, não perde. */
+  optout_detail_id?: string | null;
 }
 
 /** "Equipe analisa" → "equipe_analisa" (o servidor aceita [a-z][a-z0-9_]{0,39}). */
@@ -68,6 +70,7 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
   const [handoffStage, setHandoffStage] = useState(NONE);
   const [silenceHours, setSilenceHours] = useState('72');
   const [silence, setSilence] = useState<Record<string, string>>({});
+  const [optoutDetail, setOptoutDetail] = useState(NONE);
   const [saving, setSaving] = useState(false);
 
   const agentQuery = useQuery({
@@ -116,6 +119,7 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
     setHandoffStage(saved.handoff_stage_id ?? NONE);
     setSilenceHours(String(saved.silence_after_hours ?? 72));
     setSilence(Object.fromEntries((saved.silence_rules ?? []).map((r) => [r.stage_id, r.detail_id])));
+    setOptoutDetail(saved.optout_detail_id ?? NONE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent?.id, agent?.enabled_tools, agent?.tool_settings]);
 
@@ -163,6 +167,7 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
       handoff_stage_id: handoffStage !== NONE ? handoffStage : null,
       silence_after_hours: Math.max(24, Math.round(Number(silenceHours) || 72)),
       silence_rules: Object.entries(silence).filter(([, d]) => d && d !== NONE).map(([stage_id, detail_id]) => ({ stage_id, detail_id })),
+      optout_detail_id: optoutDetail !== NONE ? optoutDetail : null,
     };
     const { error } = await supabase.from('ai_agents')
       .update({ enabled_tools: [...tools], tool_settings: { ...(agent.tool_settings ?? {}), [TOOL]: settings } } as never)
@@ -283,6 +288,17 @@ export function AgentFunnelCard({ organizationId }: { organizationId: string }) 
               </div>
             ))}
             <p className="text-xs text-muted-foreground">Deixe "Não perder" nas etapas em que a equipe conduz.</p>
+          </div>
+          <div className="space-y-1.5">
+            <p className="text-sm">Quando a lead toca em "Não tenho interesse"</p>
+            <Select value={optoutDetail} onValueChange={setOptoutDetail}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Não perder</SelectItem>
+                {details.map((d) => <SelectItem key={d.id} value={d.id}>{d.reasonName}: {d.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Só nas etapas que têm perda por silêncio acima, e no mesmo modo (em teste ou valendo).</p>
           </div>
         </div>
 
