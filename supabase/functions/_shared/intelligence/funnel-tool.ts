@@ -43,6 +43,8 @@ export interface SilenceRule {
 
 export interface FunnelSettings {
   mode: "shadow" | "apply";
+  /** Modo só da perda por silêncio; sem valor, segue o modo geral. */
+  silence_mode: "shadow" | "apply";
   outcomes: FunnelOutcome[];
   reply_stage_id: string | null;
   handoff_stage_id: string | null;
@@ -73,8 +75,10 @@ export function parseFunnelSettings(raw: unknown): FunnelSettings | null {
     if (stage && detail && !rules.some((y) => y.stage_id === stage)) rules.push({ stage_id: stage, detail_id: detail });
   }
   const hours = Number(r.silence_after_hours);
+  const mode = r.mode === "apply" ? "apply" : "shadow";
   const settings: FunnelSettings = {
-    mode: r.mode === "apply" ? "apply" : "shadow",
+    mode,
+    silence_mode: r.silence_mode === "apply" || r.silence_mode === "shadow" ? r.silence_mode : mode,
     outcomes,
     reply_stage_id: uuidOrNull(r.reply_stage_id),
     handoff_stage_id: uuidOrNull(r.handoff_stage_id),

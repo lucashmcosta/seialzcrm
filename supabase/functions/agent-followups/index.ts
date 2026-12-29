@@ -183,9 +183,10 @@ serve(async (req) => {
 /** Perde as oportunidades das conversas do agente em silêncio depois do último follow-up. */
 // deno-lint-ignore no-explicit-any
 async function silenceLosses(supabase: any): Promise<number> {
-  const { data: agents } = await supabase.from("ai_agents")
+  const { data: agents, error: agentsError } = await supabase.from("ai_agents")
     .select("id, organization_id, enabled_tools, tool_settings, followup_enabled, followup_delays_minutes")
-    .eq("is_enabled", true).eq("followup_enabled", true).contains("enabled_tools", [CLASSIFY_LEAD_TOOL]);
+    .eq("is_enabled", true).eq("followup_enabled", true).contains("enabled_tools", enabledToolFilter(CLASSIFY_LEAD_TOOL));
+  if (agentsError) throw new Error(`agentes: ${agentsError.message}`);
   let done = 0;
   for (const agent of (agents ?? []) as any[]) {
     const raw = agent.tool_settings?.[CLASSIFY_LEAD_TOOL];
@@ -219,7 +220,7 @@ async function silenceLosses(supabase: any): Promise<number> {
       if (!detailId) continue;
       const action = decideLoss(opp, deps.stages, detailId, settings.silence_rules.map((r) => r.detail_id));
       const detail = deps.lossDetails.find((d) => d.id === detailId);
-      const r = await applyFunnelAction(deps, settings.mode, opp, action, {
+      const r = await applyFunnelAction(deps, settings.silence_mode, opp, action, {
         origin: "rule_silence", label: detail?.name ?? "Parou de responder", detailName: detail?.name ?? null,
         reason: `sem resposta ${settings.silence_after_hours} h depois do último follow-up.`,
         description: detail?.requires_description ? `Sem resposta ${settings.silence_after_hours} h depois do último follow-up.` : null,
