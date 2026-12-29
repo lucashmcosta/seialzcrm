@@ -56,6 +56,8 @@ export const CONTRACT_REMINDER_REPLY_NOTE =
  * a cliente ficava sem resposta.
  */
 export function newerThan(answeredInboundAt: string | null | undefined, startedAtMs: number): string {
-  if (answeredInboundAt && Number.isFinite(Date.parse(answeredInboundAt))) return new Date(Date.parse(answeredInboundAt)).toISOString();
+  // Devolve o texto do banco como veio: ele tem microssegundos. Converter para Date corta para
+  // milissegundos, e aí a própria mensagem respondida parece "mais nova" e a resposta não sai.
+  if (answeredInboundAt && Number.isFinite(Date.parse(answeredInboundAt))) return answeredInboundAt;
   return new Date(startedAtMs).toISOString();
 }

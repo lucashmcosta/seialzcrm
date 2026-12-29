@@ -53,3 +53,8 @@ Deno.test("mensagem que a própria chamada leu não para a resposta; só a que c
   assertEquals(newerThan(null, started), new Date(started).toISOString());
   assertEquals(newerThan("não é data", started), new Date(started).toISOString());
 });
+
+Deno.test("hora do banco com microssegundos volta igual (cortar para milissegundos fazia a própria mensagem parecer nova)", () => {
+  const fromDb = "2026-12-29T21:16:39.033123+00:00";
+  assertEquals(newerThan(fromDb, Date.parse("2026-12-29T21:16:00Z")), fromDb);
+});
