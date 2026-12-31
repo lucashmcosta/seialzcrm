@@ -6,9 +6,11 @@
 //   x-seialz-signature  "sha256=" + HMAC-SHA256(segredo, "{timestamp}.{corpo}")
 // Corpo: { op: "ganhas", desde?, ids?, somente_ids? } | { op: "resumo", ids? }
 import { verifySignature } from "../_shared/client-portal/hmac.ts";
+import { activeGroups, missingGroups, parseReadDocumentsSettings, type ReadDocumentsSettings } from "../_shared/documentos/grupos.ts";
+import { parseReminders } from "../_shared/documentos/lembretes.ts";
 import {
-  type Assinatura, campoAusente, type Contato, type Conversa, type Definicao, KEY_ID, lerConfig, montarVenda,
-  type Oportunidade, type Participante, resumir, SLUG, validarPedido, type Valor,
+  type Assinatura, campoAusente, type Contato, type Conversa, type Definicao, type Documento, KEY_ID, lerConfig, montarDocumentos, montarVenda,
+  type Oportunidade, type Participante, resumir, SLUG, type TipoDocumento, validarPedido, type Valor,
 } from "../_shared/data-export/logic.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -38,6 +40,19 @@ async function emLotes<T>(ids: string[], ler: (lote: string[]) => Promise<T[]>):
   const linhas: T[] = [];
   for (let i = 0; i < ids.length; i += LOTE) linhas.push(...await ler(ids.slice(i, i + LOTE)));
   return linhas;
+}
+
+/** Regra de documentos do agente de atendimento da organização (a mesma com que ele cobra). Sem agente, null. */
+async function regraDoAgente(db: Db, org: string): Promise<{ docs: ReadDocumentsSettings | null; totalLembretes: number | null }> {
+  const { data, error } = await db.from("ai_agents").select("tool_settings, updated_at")
+    .eq("organization_id", org).eq("is_enabled", true).eq("agent_type", "support").order("updated_at", { ascending: false });
+  if (error) throw new Error("ai_agents");
+  for (const a of data ?? []) {
+    const raw = (a.tool_settings as Record<string, unknown> | null)?.read_documents as Record<string, unknown> | undefined;
+    const docs = parseReadDocumentsSettings(raw);
+    if (docs) return { docs, totalLembretes: parseReminders(raw?.reminders).filter((r) => r.kind !== "handoff").length };
+  }
+  return { docs: null, totalLembretes: null };
 }
 
 function agrupar<T>(linhas: T[], chave: (l: T) => string): Map<string, T[]> {
@@ -138,14 +153,19 @@ export async function atender(req: Request, d: Dependencias): Promise<Response> 
         : Promise.resolve([] as Valor[]);
     };
 
-    const [contatos, conversas, valoresVenda, valoresContato, assinaturas] = await Promise.all([
+    const comConversa = config.conversa || config.situacao_conversa;
+    const regra = config.documentos || config.situacao_conversa ? await regraDoAgente(db, org) : { docs: null, totalLembretes: null };
+    const [contatos, conversas, valoresVenda, valoresContato, assinaturas, docsContato, docsVenda] = await Promise.all([
       emLotes<Contato>(contatosIds, (l) => todas("contacts", () =>
         db.from("contacts").select("id, full_name, cpf, phone, email, address_zip, address_street, address_number, address_complement, address_neighborhood, address_city, address_state")
           .eq("organization_id", org).is("deleted_at", null).in("id", l))),
-      config.conversa
+      comConversa
         ? emLotes<Conversa>(contatosIds, (l) => todas("message_threads", () =>
-          db.from("message_threads").select("id, contact_id, status, last_message_at, created_at")
-            .eq("organization_id", org).is("merged_into_thread_id", null).in("contact_id", l)))
+          db.from("message_threads").select(
+            config.situacao_conversa
+              ? "id, contact_id, status, last_message_at, created_at, last_message_direction, last_inbound_at, ai_agent_id, ai_agent_released_at, ai_agent_release_reason, ai_doc_reminder_state"
+              : "id, contact_id, status, last_message_at, created_at",
+          ).eq("organization_id", org).is("merged_into_thread_id", null).in("contact_id", l)))
         : Promise.resolve([] as Conversa[]),
       valoresDe("opportunities", ids),
       valoresDe("contacts", contatosIds),
@@ -153,9 +173,47 @@ export async function atender(req: Request, d: Dependencias): Promise<Response> 
         ? emLotes<Assinatura>(ids, (l) => todas("signature_requests", () =>
           db.from("signature_requests").select("id, opportunity_id, status, sent_at, completed_at").eq("organization_id", org).in("opportunity_id", l)))
         : Promise.resolve([] as Assinatura[]),
+      ...(["contact", "opportunity"] as const).map((tipo) =>
+        config.documentos
+          ? emLotes<Documento>(tipo === "contact" ? contatosIds : ids, (l) => todas("documents", () =>
+            db.from("documents").select("id, entity_type, entity_id, document_type_id, created_at, needs_review, reviewed_at, is_incomplete")
+              .eq("organization_id", org).eq("entity_type", tipo).is("deleted_at", null).not("is_sample", "is", true)
+              .not("is_current", "is", false).in("entity_id", l)))
+          : Promise.resolve([] as Documento[])
+      ),
     ]);
     const participantes = await emLotes<Participante>(assinaturas.map((a) => a.id), (l) => todas("signature_request_participants", () =>
       db.from("signature_request_participants").select("id, request_id, template_role, status, signed_at").eq("organization_id", org).in("request_id", l)));
+
+    // Tipos dos documentos e os campos que decidem quais grupos valem (ex.: certidão só quando é nascimento).
+    const idsTipos = [...new Set([...docsContato, ...docsVenda].flatMap((d) => d.document_type_id ?? []))];
+    const tipos = new Map((await emLotes<TipoDocumento>(idsTipos, (l) => todas("document_types", () =>
+      db.from("document_types").select("id, code, name").in("id", l)))).map((t) => [t.id, t]));
+    const camposDaRegra = [...new Set((regra.docs?.groups ?? []).flatMap((g) => g.when ? [g.when.field] : []))];
+    const valoresDaRegra = new Map<string, Record<string, string>>();
+    if (config.documentos && camposDaRegra.length) {
+      const { data: defs, error } = await db.from("custom_field_definitions").select("id, name, module").eq("organization_id", org).in("name", camposDaRegra);
+      if (error) throw new Error("custom_field_definitions");
+      const lidas = (defs ?? []) as { id: string; name: string; module: string }[];
+      const nomeDe = new Map<string, string>(lidas.map((d) => [d.id, d.name]));
+      const moduloDe = new Map<string, string>(lidas.map((d) => [d.id, d.module]));
+      const linhas = nomeDe.size
+        ? await emLotes<Valor>([...ids, ...contatosIds], (l) => todas("custom_field_values", () =>
+          db.from("custom_field_values").select("id, record_id, field_definition_id, value")
+            .eq("organization_id", org).in("field_definition_id", [...nomeDe.keys()]).in("record_id", l)))
+        : [];
+      // Contato primeiro; a venda, por cima (como o agente).
+      for (const modulo of ["contacts", "opportunities"]) {
+        for (const v of linhas) {
+          if (moduloDe.get(v.field_definition_id) !== modulo) continue;
+          const texto = Array.isArray(v.value) ? v.value.map(String).join(", ") : v.value == null ? "" : String(v.value).trim();
+          if (!texto) continue;
+          valoresDaRegra.set(v.record_id, { ...(valoresDaRegra.get(v.record_id) ?? {}), [nomeDe.get(v.field_definition_id)!]: texto });
+        }
+      }
+    }
+    const nomeDoTipo = (code: string) => [...tipos.values()].find((t) => t.code === code)?.name ?? code;
+    const docsDoContato = agrupar(docsContato, (d) => d.entity_id), docsDaVenda = agrupar(docsVenda, (d) => d.entity_id);
 
     const contatoPorId = new Map(contatos.map((c) => [c.id, c]));
     const conversasDe = agrupar(conversas, (c) => c.contact_id);
@@ -168,6 +226,15 @@ export async function atender(req: Request, d: Dependencias): Promise<Response> 
         config, oportunidade: o, contato: contatoPorId.get(o.contact_id ?? ""), conversas: conversasDe.get(o.contact_id ?? "") ?? [],
         valoresVenda: vVenda.get(o.id) ?? [], valoresContato: vContato.get(o.contact_id ?? "") ?? [],
         assinaturas: deles, participantes: deles.flatMap((a) => participantesDe.get(a.id) ?? []),
+        totalLembretes: regra.totalLembretes,
+        documentos: config.documentos
+          ? montarDocumentos({
+            docsContato: docsDoContato.get(o.contact_id ?? "") ?? [], docsVenda: docsDaVenda.get(o.id) ?? [], tipos,
+            faltando: (atuais) => regra.docs
+              ? missingGroups(activeGroups(regra.docs.groups, { ...valoresDaRegra.get(o.contact_id ?? ""), ...valoresDaRegra.get(o.id) }), atuais, nomeDoTipo)
+              : null,
+          })
+          : undefined,
       });
     });
     await Promise.all([registrar(saida.length), marcarUso()]);

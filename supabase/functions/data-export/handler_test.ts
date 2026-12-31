@@ -47,7 +47,7 @@ function tabelas(config: unknown = CONFIG): Record<string, Linha[]> {
     custom_field_definitions: [
       [CAMPO.fato, "opportunities", "select"], [CAMPO.data, "opportunities", "date"], [CAMPO.resp, "opportunities", "text"],
       [CAMPO.relacao, "opportunities", "select"], [CAMPO.contato_txt, "contacts", "text"], [CAMPO.lista, "opportunities", "multiselect"],
-    ].map(([i, m, t]) => ({ id: i, organization_id: ORG, module: m, field_type: t })),
+    ].map(([i, m, t]) => ({ id: i, organization_id: ORG, module: m, field_type: t, name: i === CAMPO.fato ? "fato_gerador" : `campo_${i.slice(-2)}` })),
     custom_field_values: [
       valor(1, id("a", 1), CAMPO.fato, "Nascimento"),
       valor(2, id("a", 1), CAMPO.data, "2026-10-20T00:00:00"),
@@ -71,6 +71,41 @@ function tabelas(config: unknown = CONFIG): Record<string, Linha[]> {
       { id: id("c", 2), organization_id: ORG, contact_id: id("b", 1), status: "closed", merged_into_thread_id: null, last_message_at: "2026-12-05T00:00:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
     ],
     integration_audit_logs: [],
+    ai_agents: [{
+      id: "ag1", organization_id: ORG, is_enabled: true, agent_type: "support", updated_at: "2026-12-28T00:00:00Z",
+      tool_settings: { read_documents: {
+        groups: [
+          { label: "um documento com foto", any_of: ["RG", "CNH"] },
+          { label: "um comprovante de residência", any_of: ["COMPROVANTE_RESIDENCIA"] },
+          { label: "a certidão de nascimento", any_of: ["CERTIDAO_NASCIMENTO"], when: { field: "fato_gerador", in: ["Nascimento"] } },
+        ],
+        reminders: [{ kind: "text", after_hours: 20 }, { kind: "template", after_hours: 24, template_id: id("7", 1) }, { kind: "handoff", after_hours: 240, summary: "x" }],
+      } },
+    }],
+    document_types: [
+      { id: "t-rg", code: "RG", name: "RG / Carteira de Identidade" }, { id: "t-cnh", code: "CNH", name: "CNH" },
+      { id: "t-cr", code: "COMPROVANTE_RESIDENCIA", name: "Comprovante de residência" },
+      { id: "t-cn", code: "CERTIDAO_NASCIMENTO", name: "Certidão de nascimento" }, { id: "t-ct", code: "CONTRATO", name: "Contrato" },
+    ],
+    documents: [
+      doc(1, "contact", id("b", 1), "t-rg", { needs_review: true }),
+      doc(2, "contact", id("b", 1), "t-cr", { needs_review: true, reviewed_at: "2026-12-30T10:00:00Z" }),
+      doc(3, "contact", id("b", 1), "t-rg", { is_current: false }),
+      doc(4, "contact", id("b", 1), "t-cn", { deleted_at: "2026-12-30T00:00:00Z" }),
+      doc(5, "contact", id("b", 1), "t-cn", { is_sample: true }),
+      doc(6, "opportunity", id("a", 1), "t-ct"),
+      doc(7, "contact", id("b", 2), "t-cnh", { is_incomplete: true }),
+      doc(8, "contact", id("b", 2), null, { is_current: null }),
+      doc(9, "contact", id("b", 1), "t-cn", { organization_id: OUTRA }),
+    ],
+  };
+}
+
+function doc(n: number, entity_type: string, entity_id: string, document_type_id: string | null, x: Linha = {}) {
+  return {
+    id: id("6", n), organization_id: ORG, entity_type, entity_id, document_type_id, created_at: `2026-12-2${n % 10}T10:00:00Z`,
+    needs_review: false, reviewed_at: null, is_incomplete: false, is_current: true, deleted_at: null, is_sample: false,
+    storage_path: `org/arquivo-secreto-${n}.jpg`, file_name: `RG de Fulana ${n}.jpg`, ...x,
   };
 }
 
@@ -265,6 +300,77 @@ Deno.test("acima de 1000 vendas lê todas as páginas", async () => {
 Deno.test("erro do banco não vaza a mensagem", async () => {
   const r = await pedir({ op: "ganhas" }, { b: banco(tabelas(), "contacts") });
   assertEquals([r.status, r.corpo], [500, { code: "internal_error" }]);
+});
+
+const COM_DOCS = { ...CONFIG, documentos: true, situacao_conversa: true };
+
+Deno.test("documentos: só os atuais da organização, sem arquivo; falta pela regra do agente", async () => {
+  const r = await pedir({ op: "ganhas" }, { b: banco(tabelas(COM_DOCS)) });
+  const [v1, v2] = r.corpo.vendas;
+  assertEquals(v1.documentos, {
+    itens: [
+      { tipo: "COMPROVANTE_RESIDENCIA", nome: "Comprovante de residência", de: "contato", recebido_em: "2026-12-22T10:00:00Z", a_conferir: false, conferido_em: "2026-12-30T10:00:00Z", so_um_lado: false },
+      { tipo: "RG", nome: "RG / Carteira de Identidade", de: "contato", recebido_em: "2026-12-21T10:00:00Z", a_conferir: true, conferido_em: null, so_um_lado: false },
+      { tipo: "CONTRATO", nome: "Contrato", de: "venda", recebido_em: "2026-12-26T10:00:00Z", a_conferir: false, conferido_em: null, so_um_lado: false },
+    ].sort((a, b) => Date.parse(b.recebido_em) - Date.parse(a.recebido_em)),
+    // Venda 1 é nascimento: a certidão entra na lista.
+    faltando: ["a certidão de nascimento"],
+  });
+  // Venda 2 não tem fato gerador: a certidão não é pedida. CNH com um lado só não atende.
+  assertEquals(v2.documentos.faltando, ["um documento com foto (falta o outro lado do CNH)", "um comprovante de residência"]);
+  assertEquals(v2.documentos.itens.map((i: Linha) => i.nome), ["Sem tipo", "CNH"]);
+  const texto = JSON.stringify(r.corpo);
+  for (const proibido of ["storage_path", "arquivo-secreto", "Fulana", "file_name"]) assert(!texto.includes(proibido), proibido);
+});
+
+Deno.test("documentos sem agente configurado: lista sim, falta não", async () => {
+  const b = banco(tabelas(COM_DOCS));
+  b.t.ai_agents = [];
+  const r = await pedir({ op: "ganhas" }, { b });
+  assertEquals(r.corpo.vendas[0].documentos.faltando, null);
+  assertEquals(r.corpo.vendas[0].documentos.itens.length, 3);
+});
+
+Deno.test("situação da conversa: com quem está, motivo, se a cliente espera e cobranças feitas", async () => {
+  const t = tabelas(COM_DOCS);
+  t.message_threads = [
+    { id: id("c", 1), organization_id: ORG, contact_id: id("b", 1), status: "open", merged_into_thread_id: null, created_at: "2026-12-01T00:00:00Z",
+      last_message_at: "2026-12-30T12:00:00Z", last_message_direction: "inbound", last_inbound_at: "2026-12-30T12:00:00Z",
+      ai_agent_id: "ag1", ai_agent_released_at: "2026-12-29T00:00:00Z", ai_agent_release_reason: "EQUIPE ANALISA: saiu do emprego há mais de 12 meses",
+      ai_doc_reminder_state: null },
+    { id: id("c", 2), organization_id: ORG, contact_id: id("b", 2), status: "awaiting_client", merged_into_thread_id: null, created_at: "2026-12-01T00:00:00Z",
+      last_message_at: "2026-12-30T09:00:00Z", last_message_direction: "outbound", last_inbound_at: "2026-12-28T09:00:00Z",
+      ai_agent_id: "ag1", ai_agent_released_at: null, ai_agent_release_reason: null,
+      ai_doc_reminder_state: { anchor: "2026-12-28T09:00:00Z", done: [0, 1], last_at: "2026-12-30T09:00:00Z" } },
+    { id: id("c", 8), organization_id: ORG, contact_id: id("b", 8), status: "open", merged_into_thread_id: null, created_at: "2026-12-01T00:00:00Z",
+      last_message_at: "2026-12-30T09:00:00Z", last_message_direction: "outbound", last_inbound_at: null,
+      ai_agent_id: "ag1", ai_agent_released_at: "2026-12-20T00:00:00Z", ai_agent_release_reason: "contract_signed",
+      ai_doc_reminder_state: { anchor: "x", done: [0], scope: "contract" } },
+  ];
+  const sem = await pedir({ op: "ganhas" }, { b: banco(t) });
+  const [v1, v2, v8] = sem.corpo.vendas;
+  assertEquals(v1.situacao_conversa, {
+    status: "open", com: "equipe", passou_para_equipe_em: "2026-12-29T00:00:00Z", motivo: "texto",
+    ultima_mensagem_de: "cliente", ultima_mensagem_em: "2026-12-30T12:00:00Z", esperando_desde: "2026-12-30T12:00:00Z", lembretes_documento: null,
+  });
+  assertEquals(v2.situacao_conversa, {
+    status: "awaiting_client", com: "agente", passou_para_equipe_em: null, motivo: null,
+    ultima_mensagem_de: "empresa", ultima_mensagem_em: "2026-12-30T09:00:00Z", esperando_desde: null,
+    lembretes_documento: { feitos: 2, total: 2, ultimo_em: "2026-12-30T09:00:00Z" },
+  });
+  // Cobrança de contrato não conta como cobrança de documento.
+  assertEquals([v8.situacao_conversa.motivo, v8.situacao_conversa.lembretes_documento], ["contract_signed", null]);
+  // Texto do motivo só quando a organização marca.
+  const com = await pedir({ op: "ganhas" }, { b: banco({ ...t, organization_integrations: tabelas({ ...COM_DOCS, motivo_texto: true }).organization_integrations }) });
+  assertEquals(com.corpo.vendas[0].situacao_conversa.motivo_texto, "EQUIPE ANALISA: saiu do emprego há mais de 12 meses");
+  assertEquals(com.corpo.vendas[2].situacao_conversa.motivo_texto, null);
+  assert(!("motivo_texto" in v1.situacao_conversa));
+});
+
+Deno.test("sem as opções novas, nada de documento nem situação, e as tabelas nem são lidas", async () => {
+  const r = await pedir({ op: "ganhas" });
+  assert(!("documentos" in r.corpo.vendas[0]) && !("situacao_conversa" in r.corpo.vendas[0]));
+  for (const tabela of ["documents", "ai_agents", "document_types"]) assert(!r.lidas.includes(tabela), tabela);
 });
 
 Deno.test("lerConfig recusa chave repetida, campo repetido, tipo desconhecido e excesso", () => {

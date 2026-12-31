@@ -95,12 +95,24 @@ Deno.test("salvar: cria a conexão ligada; módulo e tipo vêm do banco", async 
   assertEquals(conexao.config_values, {
     contato: ["nome", "cpf"], contrato: true, conversa: false,
     campos: [{ chave: "fato_gerador", campo_id: id("f", 1), modulo: "opportunities", tipo: "select" }],
+    documentos: false, situacao_conversa: false, motivo_texto: false,
   });
   // Salvar de novo atualiza a mesma linha.
   await chamar({ action: "salvar", organization_id: ORG, config: { ...CONFIG, contrato: false } }, { b });
   assertEquals(b.t.organization_integrations.length, 1);
   assertEquals((b.t.organization_integrations[0].config_values as Linha).contrato, false);
   assertEquals(b.t.integration_audit_logs.map((l) => l.action), ["config.saved", "config.saved"]);
+});
+
+Deno.test("salvar: documentos e situação da conversa; texto do motivo só junto com a situação", async () => {
+  const b = banco();
+  await chamar({ action: "salvar", organization_id: ORG, config: { ...CONFIG, documentos: true, motivo_texto: true } }, { b });
+  const c1 = b.t.organization_integrations[0].config_values as Linha;
+  assertEquals([c1.documentos, c1.situacao_conversa, c1.motivo_texto], [true, false, false]);
+  await chamar({ action: "salvar", organization_id: ORG, config: { ...CONFIG, situacao_conversa: true, motivo_texto: true } }, { b });
+  const c2 = b.t.organization_integrations[0].config_values as Linha;
+  assertEquals([c2.documentos, c2.situacao_conversa, c2.motivo_texto], [false, true, true]);
+  assertEquals((await chamar({ action: "salvar", organization_id: ORG, config: { ...CONFIG, documentos: "sim" } })).corpo, { error: "config_invalida" });
 });
 
 Deno.test("salvar recusa campo de outra organização, tipo sem suporte e dado de contato desconhecido", async () => {

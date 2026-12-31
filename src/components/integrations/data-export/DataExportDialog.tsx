@@ -20,14 +20,17 @@ const CONTACT_DATA = [
 ] as const;
 const FIELD_TYPES = ['text', 'textarea', 'select', 'date', 'multiselect', 'number', 'boolean', 'email', 'phone', 'url'] as const;
 
-interface Config { contato: string[]; contrato: boolean; conversa: boolean; campos: PickedField[] }
+interface Config {
+  contato: string[]; contrato: boolean; conversa: boolean; campos: PickedField[];
+  documentos: boolean; situacao_conversa: boolean; motivo_texto: boolean;
+}
 interface Status {
   endereco: string;
   conexao: { is_enabled: boolean; config: (Config & { campos: (PickedField & { modulo: string; tipo: string })[] }) | null } | null;
   chaves: { key_id: string; criada_em: string; valida_ate: string | null; ultimo_uso_em: string | null }[];
 }
 
-const EMPTY: Config = { contato: ['nome'], contrato: false, conversa: false, campos: [] };
+const EMPTY: Config = { contato: ['nome'], contrato: false, conversa: false, campos: [], documentos: false, situacao_conversa: false, motivo_texto: false };
 
 const ERRORS: Record<string, string> = {
   campo_desconhecido: 'Um dos campos escolhidos não existe mais. Recarregue e escolha de novo.',
@@ -79,7 +82,7 @@ export function DataExportDialog({ open, onOpenChange }: { open: boolean; onOpen
 
   useEffect(() => {
     const saved = status.data?.conexao?.config;
-    if (saved) setConfig({ ...saved, campos: saved.campos.map(({ campo_id, chave }) => ({ campo_id, chave })) });
+    if (saved) setConfig({ ...EMPTY, ...saved, campos: saved.campos.map(({ campo_id, chave }) => ({ campo_id, chave })) });
   }, [status.data]);
   useEffect(() => { if (!open) setFresh(null); }, [open]);
 
@@ -142,6 +145,34 @@ export function DataExportDialog({ open, onOpenChange }: { open: boolean; onOpen
                   <label htmlFor="de-conversa" className="text-sm">{uiText('Código da conversa, para abrir no Seialz')}</label>
                 </div>
               </div>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold">{uiText('Acompanhamento')}</h3>
+              <div className="flex items-start gap-2">
+                <Checkbox id="de-documentos" checked={config.documentos} onCheckedChange={(c) => setConfig((x) => ({ ...x, documentos: c === true }))} />
+                <label htmlFor="de-documentos" className="text-sm">
+                  {uiText('Documentos: quais chegaram, quais estão a conferir e o que falta')}
+                  <span className="block text-xs text-muted-foreground">{uiText('O que falta segue a mesma lista com que o agente de atendimento cobra. Só tipo, data e situação: nunca o arquivo.')}</span>
+                </label>
+              </div>
+              <div className="flex items-start gap-2">
+                <Checkbox id="de-situacao" checked={config.situacao_conversa}
+                  onCheckedChange={(c) => setConfig((x) => ({ ...x, situacao_conversa: c === true, motivo_texto: c === true && x.motivo_texto }))} />
+                <label htmlFor="de-situacao" className="text-sm">
+                  {uiText('Situação da conversa: com o agente ou com a equipe, cobranças de documento e se a cliente está esperando')}
+                  <span className="block text-xs text-muted-foreground">{uiText('Sem o texto das mensagens.')}</span>
+                </label>
+              </div>
+              {config.situacao_conversa && (
+                <div className="ml-6 flex items-start gap-2">
+                  <Checkbox id="de-motivo" checked={config.motivo_texto} onCheckedChange={(c) => setConfig((x) => ({ ...x, motivo_texto: c === true }))} />
+                  <label htmlFor="de-motivo" className="text-sm">
+                    {uiText('Motivo da passagem para a equipe, em texto')}
+                    <span className="block text-xs text-muted-foreground">{uiText('Pode trazer detalhes do caso. Marque só se o outro sistema for de uso interno.')}</span>
+                  </label>
+                </div>
+              )}
             </section>
 
             <section className="space-y-2">

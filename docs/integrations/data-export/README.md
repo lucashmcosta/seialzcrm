@@ -4,7 +4,7 @@ Deixa um sistema externo ler, de uma organização, as vendas ganhas com o que e
 
 ## Ligar
 Configurações → Integrações → Saída de dados (precisa de `can_manage_integrations`):
-1. Marcar o que sai: nome, CPF, telefone, e-mail, endereço, contrato, conversa e campos personalizados.
+1. Marcar o que sai: nome, CPF, telefone, e-mail, endereço, contrato, conversa e campos personalizados. Em "Acompanhamento": documentos e situação da conversa (com o texto do motivo da passagem, se marcado).
 2. Salvar (cria a conexão ligada).
 3. Gerar chave. O segredo aparece uma vez.
 
@@ -34,6 +34,31 @@ Corpo (campo desconhecido é recusado com 400):
 }]}
 ```
 Só aparecem as chaves marcadas. `contato.id` sempre vem. `contratos` vem do mais novo para o mais antigo.
+
+Com **Documentos** marcado:
+```json
+"documentos": {
+  "itens": [{ "tipo": "RG", "nome": "RG / Carteira de Identidade", "de": "contato", "recebido_em": "…",
+              "a_conferir": true, "conferido_em": null, "so_um_lado": false }],
+  "faltando": ["a certidão de nascimento do bebê"]
+}
+```
+- Só documentos atuais (sem versões substituídas, apagados ou de exemplo), do contato e da venda, do mais novo para o mais antigo.
+- `faltando` segue os grupos de `tool_settings.read_documents` do agente de atendimento ativo da organização, com as condições pelos campos da venda e do contato (mesma regra do agente, `_shared/documentos/grupos.ts`). Sem agente configurado: `null`.
+- Nunca sai arquivo, caminho, nome do arquivo, leitura da IA ou número do documento.
+
+Com **Situação da conversa** marcado (conversa principal: aberta primeiro, depois a mais recente):
+```json
+"situacao_conversa": {
+  "status": "open", "com": "equipe", "passou_para_equipe_em": "…", "motivo": "documents_complete",
+  "motivo_texto": null,
+  "ultima_mensagem_de": "cliente", "ultima_mensagem_em": "…", "esperando_desde": "…",
+  "lembretes_documento": { "feitos": 2, "total": 3, "ultimo_em": "…" }
+}
+```
+- `motivo`: o código gravado pelo agente (`contract_signed`, `documents_complete`, `human_took_over`…) ou `texto` quando é texto livre.
+- `motivo_texto` só aparece se a organização marcar; traz o texto livre (até 500 letras). Pode ter detalhe do caso.
+- `esperando_desde`: a última mensagem é da cliente. `lembretes_documento`: cobrança de documentos do agente desde a última mensagem dela (`total` = passos configurados, sem a passagem para a equipe).
 
 ## Erros
 | Código | Quando |

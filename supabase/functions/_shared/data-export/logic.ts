@@ -14,7 +14,15 @@ export type Modulo = typeof MODULOS[number];
 export const TIPOS_CAMPO = ["text", "textarea", "select", "date", "multiselect", "number", "boolean", "email", "phone", "url"] as const;
 
 export type CampoConfig = { chave: string; campo_id: string; modulo: Modulo; tipo: string };
-export type Config = { contato: DadoContato[]; contrato: boolean; conversa: boolean; campos: CampoConfig[] };
+export type Config = {
+  contato: DadoContato[]; contrato: boolean; conversa: boolean; campos: CampoConfig[];
+  /** Documentos da cliente e da venda: tipo, data, a conferir. Nunca o arquivo, o nome do arquivo ou o número. */
+  documentos: boolean;
+  /** Com quem está a conversa, cobranças de documento, se a cliente está esperando. */
+  situacao_conversa: boolean;
+  /** Motivo da passagem para a equipe em texto livre. Pode ter detalhe do caso: desligado por padrão. */
+  motivo_texto: boolean;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHAVE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -29,9 +37,9 @@ export const MAX_CAMPOS = 30;
  */
 export function lerConfig(bruto: unknown): Config | null {
   if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return null;
-  const { contato = [], contrato = false, conversa = false, campos = [] } = bruto as Record<string, unknown>;
+  const { contato = [], contrato = false, conversa = false, campos = [], documentos = false, situacao_conversa = false, motivo_texto = false } = bruto as Record<string, unknown>;
   if (!Array.isArray(contato) || !contato.every((c) => (DADOS_CONTATO as readonly unknown[]).includes(c))) return null;
-  if (typeof contrato !== "boolean" || typeof conversa !== "boolean") return null;
+  if ([contrato, conversa, documentos, situacao_conversa, motivo_texto].some((b) => typeof b !== "boolean")) return null;
   if (!Array.isArray(campos) || campos.length > MAX_CAMPOS) return null;
   const lidos: CampoConfig[] = [];
   for (const c of campos) {
@@ -45,7 +53,11 @@ export function lerConfig(bruto: unknown): Config | null {
   }
   if (new Set(lidos.map((c) => c.chave)).size !== lidos.length) return null;
   if (new Set(lidos.map((c) => c.campo_id)).size !== lidos.length) return null;
-  return { contato: [...new Set(contato as DadoContato[])], contrato, conversa, campos: lidos };
+  return {
+    contato: [...new Set(contato as DadoContato[])], contrato: contrato as boolean, conversa: conversa as boolean, campos: lidos,
+    documentos: documentos as boolean, situacao_conversa: situacao_conversa as boolean,
+    motivo_texto: (situacao_conversa as boolean) && (motivo_texto as boolean),
+  };
 }
 
 export type Pedido =
@@ -86,7 +98,17 @@ export type Contato = {
 export type Valor = { record_id: string; field_definition_id: string; value: unknown };
 export type Assinatura = { id: string; opportunity_id: string; status: string; sent_at?: string | null; completed_at: string | null };
 export type Participante = { request_id: string; template_role: string | null; status: string; signed_at: string | null };
-export type Conversa = { id: string; contact_id: string; status: string; last_message_at: string | null; created_at: string | null };
+export type Conversa = {
+  id: string; contact_id: string; status: string; last_message_at: string | null; created_at: string | null;
+  last_message_direction?: string | null; last_inbound_at?: string | null;
+  ai_agent_id?: string | null; ai_agent_released_at?: string | null; ai_agent_release_reason?: string | null;
+  ai_doc_reminder_state?: { done?: unknown; last_at?: unknown; scope?: unknown } | null;
+};
+export type Documento = {
+  id: string; entity_type: string; entity_id: string; document_type_id: string | null; created_at: string;
+  needs_review: boolean | null; reviewed_at: string | null; is_incomplete: boolean | null;
+};
+export type TipoDocumento = { id: string; code: string; name: string };
 
 const limpo = (v: unknown): string | null => (typeof v === "string" || typeof v === "number") && String(v).trim() ? String(v).trim() : null;
 const ms = (v: string | null | undefined) => (v ? Date.parse(v) : 0);
@@ -112,9 +134,65 @@ export function converter(tipo: string, v: unknown): string | number | boolean |
 }
 
 /** Conversa aberta primeiro; depois, a de mensagem mais recente. */
-export function escolherConversa(conversas: Conversa[]): string | null {
+export function conversaPrincipal(conversas: Conversa[]): Conversa | null {
   const aberta = (c: Conversa) => (["resolved", "closed"].includes(c.status) ? 0 : 1);
-  return [...conversas].sort((a, b) => aberta(b) - aberta(a) || ms(b.last_message_at ?? b.created_at) - ms(a.last_message_at ?? a.created_at))[0]?.id ?? null;
+  return [...conversas].sort((a, b) => aberta(b) - aberta(a) || ms(b.last_message_at ?? b.created_at) - ms(a.last_message_at ?? a.created_at))[0] ?? null;
+}
+export const escolherConversa = (conversas: Conversa[]): string | null => conversaPrincipal(conversas)?.id ?? null;
+
+/** Motivo da passagem com nome de código (contract_signed, documents_complete…). O resto é texto livre. */
+const MOTIVO_CODIGO = /^[a-z][a-z_]{2,40}$/;
+
+/**
+ * Situação da conversa, sem conteúdo de mensagem. "Esperando" = a última mensagem é da cliente.
+ * Cobranças de documento: passos feitos desde a última mensagem dela, do total configurado no agente.
+ */
+export function situacaoConversa(c: Conversa | null, opcoes: { motivoTexto: boolean; totalLembretes: number | null }) {
+  if (!c) return null;
+  const comAgente = !!c.ai_agent_id && !c.ai_agent_released_at;
+  const motivo = c.ai_agent_release_reason?.trim() || null;
+  const codigo = motivo && MOTIVO_CODIGO.test(motivo) ? motivo : motivo ? "texto" : null;
+  const estado = c.ai_doc_reminder_state;
+  const cobrancaDeDocumento = !!estado && (estado.scope === undefined || estado.scope === "documents");
+  const feitos = cobrancaDeDocumento && Array.isArray(estado!.done) ? estado!.done.length : 0;
+  const deCliente = c.last_message_direction === "inbound";
+  return {
+    status: c.status,
+    com: comAgente ? "agente" : "equipe",
+    passou_para_equipe_em: comAgente ? null : c.ai_agent_released_at ?? null,
+    motivo: comAgente ? null : codigo,
+    ...(opcoes.motivoTexto ? { motivo_texto: comAgente || codigo !== "texto" ? null : motivo!.slice(0, 500) } : {}),
+    ultima_mensagem_de: c.last_message_direction ? (deCliente ? "cliente" : "empresa") : null,
+    ultima_mensagem_em: c.last_message_at,
+    esperando_desde: deCliente ? c.last_inbound_at ?? c.last_message_at : null,
+    lembretes_documento: cobrancaDeDocumento
+      ? { feitos, total: opcoes.totalLembretes, ultimo_em: typeof estado!.last_at === "string" ? estado!.last_at : null }
+      : null,
+  };
+}
+
+/**
+ * Documentos atuais da cliente (contato) e da venda, do mais novo para o mais antigo, e o que ainda falta
+ * pela mesma regra com que o agente cobra (grupos de tool_settings.read_documents). Sem agente configurado, faltando = null.
+ */
+export function montarDocumentos(p: {
+  docsContato: Documento[]; docsVenda: Documento[]; tipos: Map<string, TipoDocumento>;
+  faltando: (atuais: { code: string; isIncomplete: boolean }[]) => string[] | null;
+}) {
+  const item = (d: Documento, de: "contato" | "venda") => {
+    const t = d.document_type_id ? p.tipos.get(d.document_type_id) : undefined;
+    return {
+      tipo: t?.code ?? null, nome: t?.name ?? "Sem tipo", de, recebido_em: d.created_at,
+      a_conferir: !!d.needs_review && !d.reviewed_at, conferido_em: d.reviewed_at, so_um_lado: !!d.is_incomplete,
+    };
+  };
+  const itens = [...p.docsContato.map((d) => item(d, "contato")), ...p.docsVenda.map((d) => item(d, "venda"))]
+    .sort((a, b) => ms(b.recebido_em) - ms(a.recebido_em));
+  const atuais = p.docsContato.flatMap((d) => {
+    const t = d.document_type_id ? p.tipos.get(d.document_type_id) : undefined;
+    return t ? [{ code: t.code, isIncomplete: !!d.is_incomplete }] : [];
+  });
+  return { itens, faltando: p.faltando(atuais) };
 }
 
 /**
@@ -158,6 +236,7 @@ export function montarContato(id: string | null, c: Contato | undefined, marcado
 export function montarVenda(p: {
   config: Config; oportunidade: Oportunidade; contato: Contato | undefined;
   valoresVenda: Valor[]; valoresContato: Valor[]; assinaturas: Assinatura[]; participantes: Participante[]; conversas: Conversa[];
+  documentos?: ReturnType<typeof montarDocumentos>; totalLembretes?: number | null;
 }) {
   const valor = (c: CampoConfig) =>
     converter(c.tipo, (c.modulo === "contacts" ? p.valoresContato : p.valoresVenda).find((v) => v.field_definition_id.toLowerCase() === c.campo_id)?.value);
@@ -168,6 +247,10 @@ export function montarVenda(p: {
   };
   if (p.config.conversa) venda.conversa_id = escolherConversa(p.conversas);
   if (p.config.contrato) venda.contratos = contratos(p.assinaturas, p.participantes);
+  if (p.config.documentos) venda.documentos = p.documentos ?? { itens: [], faltando: null };
+  if (p.config.situacao_conversa) {
+    venda.situacao_conversa = situacaoConversa(conversaPrincipal(p.conversas), { motivoTexto: p.config.motivo_texto, totalLembretes: p.totalLembretes ?? null });
+  }
   return venda;
 }
 
@@ -180,7 +263,7 @@ export type DefinicaoCompleta = Definicao & { name?: string | null; label?: stri
  */
 export function montarConfig(entrada: unknown, definicoes: DefinicaoCompleta[]): { config: Config } | { erro: string } {
   if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) return { erro: "config_invalida" };
-  const { contato = [], contrato = false, conversa = false, campos = [] } = entrada as Record<string, unknown>;
+  const { contato = [], contrato = false, conversa = false, campos = [], documentos = false, situacao_conversa = false, motivo_texto = false } = entrada as Record<string, unknown>;
   if (!Array.isArray(campos)) return { erro: "config_invalida" };
   const porId = new Map(definicoes.map((d) => [d.id.toLowerCase(), d]));
   const lidos: CampoConfig[] = [];
@@ -190,6 +273,6 @@ export function montarConfig(entrada: unknown, definicoes: DefinicaoCompleta[]):
     if (!(TIPOS_CAMPO as readonly string[]).includes(d.field_type)) return { erro: "tipo_nao_suportado" };
     lidos.push({ chave: c.chave as string, campo_id: d.id.toLowerCase(), modulo: d.module as Modulo, tipo: d.field_type });
   }
-  const config = lerConfig({ contato, contrato, conversa, campos: lidos });
+  const config = lerConfig({ contato, contrato, conversa, campos: lidos, documentos, situacao_conversa, motivo_texto });
   return config ? { config } : { erro: "config_invalida" };
 }

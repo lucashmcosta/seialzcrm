@@ -20,4 +20,4 @@ Um sistema externo de uma organização precisava ler as vendas ganhas com conta
 ## Consequências
 - Campo apagado ou com tipo trocado faz a saída responder 409 `campo_ausente`, em vez de mandar em branco.
 - Cada leitura grava uma linha em `integration_audit_logs` só com a quantidade, e atualiza `last_used_at` da chave.
-- Próxima fase, se aprovada: situação dos documentos e da conversa, sem arquivo e sem link de storage.
+- Documentos e situação da conversa entram como opções (desligadas por padrão). O que falta de documento usa a regra do agente de atendimento (`_shared/documentos/grupos.ts`), para os dois lados nunca discordarem.
