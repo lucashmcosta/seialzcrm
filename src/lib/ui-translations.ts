@@ -1818,4 +1818,11 @@ Object.assign(uiEnglish, {
   'vale até {data}': 'valid until {data}',
   'Oportunidade': 'Opportunity',
   'Contato': 'Contact',
+  'Acompanhamento': 'Follow-up',
+  'Documentos: quais chegaram, quais estão a conferir e o que falta': 'Documents: which arrived, which need checking and what is missing',
+  'O que falta segue a mesma lista com que o agente de atendimento cobra. Só tipo, data e situação: nunca o arquivo.': 'What is missing follows the same list the support agent asks for. Only type, date and status: never the file.',
+  'Situação da conversa: com o agente ou com a equipe, cobranças de documento e se a cliente está esperando': 'Conversation status: with the agent or the team, document reminders and whether the client is waiting',
+  'Sem o texto das mensagens.': 'Without the message text.',
+  'Motivo da passagem para a equipe, em texto': 'Reason for handing over to the team, as text',
+  'Pode trazer detalhes do caso. Marque só se o outro sistema for de uso interno.': 'It may include case details. Only select it if the other system is for internal use.',
 });
