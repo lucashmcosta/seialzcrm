@@ -208,6 +208,28 @@ export function billableInputTokens(usage: { input_tokens?: number; cache_creati
   return Math.round((usage?.input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0) * 1.25 + (usage?.cache_read_input_tokens ?? 0) * 0.1);
 }
 
+/** Cache automático no fim da conversa (5 minutos), junto com o do prompt fixo. */
+export const CONVERSATION_CACHE = { type: "ephemeral" } as const;
+
+export type RawClaudeUsage = {
+  input_tokens: number;
+  cache_creation_input_tokens: number;
+  cache_read_input_tokens: number;
+  output_tokens: number;
+  api_calls: number;
+};
+
+/** Soma o uso de uma chamada como a Anthropic devolve, para medir quanto veio do cache. */
+export function addRawClaudeUsage(total: RawClaudeUsage, usage: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number } | null | undefined): RawClaudeUsage {
+  if (!usage) return total;
+  total.input_tokens += usage.input_tokens ?? 0;
+  total.cache_creation_input_tokens += usage.cache_creation_input_tokens ?? 0;
+  total.cache_read_input_tokens += usage.cache_read_input_tokens ?? 0;
+  total.output_tokens += usage.output_tokens ?? 0;
+  total.api_calls += 1;
+  return total;
+}
+
 /** Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher), em UTC. */
 function easterSunday(year: number): Date {
   const a = year % 19, b = Math.floor(year / 100), c = year % 100;

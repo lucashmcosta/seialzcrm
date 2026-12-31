@@ -20,6 +20,8 @@ export interface UsageLog {
   entity_type?: string | null;
   entity_id?: string | null;
   job_id?: string | null;
+  /** Detalhe do custo (ex.: uso cru com o cache). Ver o comentário da coluna. */
+  cost_meta?: Record<string, unknown> | null;
 }
 
 export async function logAiUsage(admin: SupabaseClient, row: UsageLog): Promise<void> {
@@ -39,6 +41,7 @@ export async function logAiUsage(admin: SupabaseClient, row: UsageLog): Promise<
       entity_type: row.entity_type ?? null,
       entity_id: row.entity_id ?? null,
       job_id: row.job_id ?? null,
+      ...(row.cost_meta ? { cost_meta: row.cost_meta } : {}),
     });
     if (error) safeLog("[logAiUsage] insert error", { message: error.message });
   } catch (e) {

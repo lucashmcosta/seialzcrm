@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { typingIndicatorBody } from "../supabase/functions/_shared/meta-whatsapp/typing.ts";
 import { DEFAULT_HANDOFF_ACK } from "../src/lib/agentDistribution.ts";
-import { hasVisibleText, dropJunkParagraphs, AGENT_HANDOFF_ACK, shouldHandOffSilent, decideSupportGate, agentTypeForThread, agentIdentityLine, aiQuestionMode, asksNameWhenNotReal, nameInstructionWhenNotReal, attachmentNote, followUpInstruction, isFollowUpSkip, stripCloseEcho, agentInputKind, billableInputTokens, currentTimeForPrompt, brazilNationalHoliday, pendingReplyNote, isTrivialClientMessage, decideAgentGate, handoffAckText, joinAgentText, agentReplyText, splitIntoBubbles, splitPromptForCache, withoutRepeatedLast, placeCurrentMessage, CROSSED_REPLY_NOTE, toWhatsAppText } from "../supabase/functions/_shared/intelligence/agent-gate.ts";
+import { hasVisibleText, dropJunkParagraphs, AGENT_HANDOFF_ACK, shouldHandOffSilent, decideSupportGate, agentTypeForThread, agentIdentityLine, aiQuestionMode, asksNameWhenNotReal, nameInstructionWhenNotReal, attachmentNote, followUpInstruction, isFollowUpSkip, stripCloseEcho, agentInputKind, billableInputTokens, addRawClaudeUsage, CONVERSATION_CACHE, currentTimeForPrompt, brazilNationalHoliday, pendingReplyNote, isTrivialClientMessage, decideAgentGate, handoffAckText, joinAgentText, agentReplyText, splitIntoBubbles, splitPromptForCache, withoutRepeatedLast, placeCurrentMessage, CROSSED_REPLY_NOTE, toWhatsAppText } from "../supabase/functions/_shared/intelligence/agent-gate.ts";
 
 const mine = { ai_agent_id: "a1", ai_agent_released_at: null, needs_human_attention: false, assigned_user_id: null };
 
@@ -372,4 +372,13 @@ Deno.test("dropJunkParagraphs: parênteses normais da conversa ficam", () => {
     "Se não tiver nada a acrescentar no cadastro, seguimos.",
   ];
   for (const t of keep) assertEquals(dropJunkParagraphs(t), t);
+});
+
+Deno.test("uso cru soma cada chamada e o cache, sem peso", () => {
+  const total = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, api_calls: 0 };
+  addRawClaudeUsage(total, { input_tokens: 100, cache_creation_input_tokens: 9000, output_tokens: 50 });
+  addRawClaudeUsage(total, { input_tokens: 40, cache_read_input_tokens: 9100, output_tokens: 30 });
+  addRawClaudeUsage(total, null);
+  assertEquals(total, { input_tokens: 140, cache_creation_input_tokens: 9000, cache_read_input_tokens: 9100, output_tokens: 80, api_calls: 2 });
+  assertEquals(CONVERSATION_CACHE, { type: "ephemeral" });
 });

@@ -22,7 +22,7 @@ import { captureRating, ratingDeps, ratingForAgent } from "../_shared/integratio
 import { captureInterviewConfirmation, interviewConfirmDeps } from "../_shared/integrations/nammux-interview-confirm.ts";
 import { capturePresence, presenceDeps } from "../_shared/integrations/nammux-interview-presence.ts";
 import { captureOutreachReply, outreachReplyDeps } from "../_shared/integrations/nammux-interview-outreach-reply.ts";
-import { dropJunkParagraphs, hasVisibleText, decideSupportGate, agentIdentityLine, aiQuestionMode, asksNameWhenNotReal, nameInstructionWhenNotReal, agentInputKind, attachmentNote, followUpInstruction, isFollowUpSkip, stripCloseEcho, billableInputTokens, currentTimeForPrompt, decideAgentGate, AFTER_TOOL_HINT, agentReplyText, handoffAckText, splitIntoBubbles, splitPromptForCache, withoutRepeatedLast, placeCurrentMessage, CROSSED_REPLY_NOTE, toWhatsAppText, pendingReplyNote, type PendingMsg } from "../_shared/intelligence/agent-gate.ts";
+import { dropJunkParagraphs, hasVisibleText, decideSupportGate, agentIdentityLine, aiQuestionMode, asksNameWhenNotReal, nameInstructionWhenNotReal, agentInputKind, attachmentNote, followUpInstruction, isFollowUpSkip, stripCloseEcho, billableInputTokens, addRawClaudeUsage, CONVERSATION_CACHE, currentTimeForPrompt, decideAgentGate, AFTER_TOOL_HINT, agentReplyText, handoffAckText, splitIntoBubbles, splitPromptForCache, withoutRepeatedLast, placeCurrentMessage, CROSSED_REPLY_NOTE, toWhatsAppText, pendingReplyNote, type PendingMsg } from "../_shared/intelligence/agent-gate.ts";
 import { emptyResponseShape, providerForIntegration, toolArgKeys } from "../_shared/intelligence/agent-log.ts";
 import { lookupCepAddress, matchMaritalStatus, MARITAL_STATUS_FIELD, registrationFields, registrationReply, SAVE_REGISTRATION_TOOL_DEF } from "../_shared/intelligence/contact-registration.ts";
 import { showTypingIndicator } from "../_shared/meta-whatsapp/typing.ts";
@@ -2474,6 +2474,15 @@ serve(async (req) => {
     let tokensUsed = 0;
     let promptTokens = 0;
     let completionTokens = 0;
+    // Uso como a Anthropic devolve (sem o peso do cache), para saber quanto veio do cache.
+    const claudeUsage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, api_calls: 0 };
+    const addClaudeUsage = (usage: any) => {
+      tokensUsed += billableInputTokens(usage) + (usage?.output_tokens || 0);
+      promptTokens += billableInputTokens(usage);
+      completionTokens += usage?.output_tokens || 0;
+      addRawClaudeUsage(claudeUsage, usage);
+    };
+    const usageCostMeta = () => claudeUsage.api_calls ? { unit: 'tokens', quantity_source: 'provider', anthropic_usage: { ...claudeUsage } } : null;
     const logByokUsage = async () => {
       if (!byokProvider) return;
       await logAiUsage(supabase as any, {
@@ -2489,6 +2498,7 @@ serve(async (req) => {
         estimated_cost_usd: await estimateTextCostUsd(supabase as any, byokProvider, modelUsed, promptTokens, completionTokens),
         entity_type: 'message',
         entity_id: isTestMode ? null : threadId,
+        cost_meta: usageCostMeta(),
       });
     };
     let modelUsed = '';
@@ -2556,6 +2566,9 @@ serve(async (req) => {
         max_tokens: maxTokens,
         system: claudeSystem,
         messages: claudeMessages,
+        // Além do prompt fixo, a conversa também vai para o cache: nas voltas das ferramentas
+        // a mesma conversa é reenviada e passa a ser lida do cache em vez de cobrada inteira.
+        cache_control: CONVERSATION_CACHE,
       };
 
       // Add tools if enabled
@@ -2608,9 +2621,7 @@ serve(async (req) => {
       }
 
       let claudeData = await claudeResponse.json();
-      tokensUsed += billableInputTokens(claudeData.usage) + (claudeData.usage?.output_tokens || 0);
-      promptTokens += billableInputTokens(claudeData.usage);
-      completionTokens += claudeData.usage?.output_tokens || 0;
+      addClaudeUsage(claudeData.usage);
 
       // Handle tool calls with max iterations to prevent infinite loops
       const MAX_TOOL_ITERATIONS = 5;
@@ -2671,6 +2682,7 @@ serve(async (req) => {
             system: claudeSystem,
             messages: claudeMessages,
             tools: claudeBody.tools,
+            cache_control: CONVERSATION_CACHE,
           }),
         });
 
@@ -2696,6 +2708,7 @@ serve(async (req) => {
                 system: claudeSystem,
                 messages: claudeMessages,
                 tools: claudeBody.tools,
+                cache_control: CONVERSATION_CACHE,
               }),
             });
             
@@ -2708,9 +2721,7 @@ serve(async (req) => {
         }
 
         claudeData = await claudeResponse.json();
-        tokensUsed += billableInputTokens(claudeData.usage) + (claudeData.usage?.output_tokens || 0);
-        promptTokens += billableInputTokens(claudeData.usage);
-        completionTokens += claudeData.usage?.output_tokens || 0;
+        addClaudeUsage(claudeData.usage);
       }
 
       if (toolIterations >= MAX_TOOL_ITERATIONS) {
@@ -2752,9 +2763,7 @@ serve(async (req) => {
 
         if (retryResponse.ok) {
           const retryData = await retryResponse.json();
-          tokensUsed += billableInputTokens(retryData.usage) + (retryData.usage?.output_tokens || 0);
-          promptTokens += billableInputTokens(retryData.usage);
-          completionTokens += retryData.usage?.output_tokens || 0;
+          addClaudeUsage(retryData.usage);
           const retryTextBlock = retryData.content?.find((c: any) => c.type === 'text');
           aiResponse = retryTextBlock?.text || '';
           console.log('Claude retry response received:', aiResponse ? 'success' : 'still empty');
@@ -2981,6 +2990,7 @@ serve(async (req) => {
           interactive,
           responseTime,
           tokensUsed,
+          usage: claudeUsage.api_calls ? claudeUsage : undefined,
           toolsExecuted,
           isTestMode: true,
         }),
@@ -3151,6 +3161,7 @@ serve(async (req) => {
       estimated_cost_usd: await estimateTextCostUsd(supabase as any, managedProvider, modelUsed, promptTokens, completionTokens),
       entity_type: 'message',
       entity_id: threadId,
+      cost_meta: usageCostMeta(),
     });
     else await supabase.from('ai_usage_logs').insert({
       organization_id: organizationId,
