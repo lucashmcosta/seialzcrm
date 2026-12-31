@@ -23,6 +23,7 @@ Os **domínios técnicos** (agrupamento por ownership de objetos do banco, herda
 | integrations/kommo | Import/mirror (Settings → Integrations) | [`integrations/kommo/`](../integrations/kommo/README.md) |
 | integrations/nammux | ERP mirror (Settings → Integrations) | [`integrations/nammux/`](../integrations/nammux/README.md) |
 | integrations/suvsign | Documentos/contratos (Settings → Documents) | [`integrations/suvsign/`](../integrations/suvsign/README.md) |
+| integrations/data-export | Saída de dados (Settings → Integrations) | [`integrations/data-export/`](../integrations/data-export/README.md) |
 | pipelines (transversal) | Filas outbox/inbound — sem UI própria | [`operations/README.md`](../operations/README.md) (arquitetura de filas), [ADR-0004](../decisions/0004-inbound-events-queue.md) |
 | observability | Kairos Mission Control (projeto à parte) | [`platform/observability/`](../platform/observability/README.md) |
 
@@ -46,6 +47,7 @@ Os **domínios técnicos** (agrupamento por ownership de objetos do banco, herda
 | integrations/kommo | [`integrations/kommo/`](../integrations/kommo/README.md) | kommo_user_mappings, external_mappings (compart.) | kommo-* (8) | manage_kommo_subscriptions; RPCs rpc_kommo_upsert_* |
 | integrations/nammux | [`integrations/nammux/`](../integrations/nammux/README.md) | external_mappings (compart.), nammux_process_snapshots, nammux_process_events, nammux_process_finance, nammux_process_movements, nammux_interview_requests, nammux_sync_events, v_entity_sync_status | nammux-* | sync_nammux_subscription, emit_nammux_post_win_document; fn_sync_nammux_subscription, fn_build_opportunity_won_payload, nammux_apply_process_event, nammux_apply_process_finance, nammux_apply_process_movement, nammux_apply_interview_rejection, nammux_apply_client_notice, trg_nammux_notify_* (avisos na central), nammux_request_interview, nammux_inbound_receipt, nammux_interview_outreach_plan, nammux_interview_outreach_stats, nammux_interview_still_waiting, nammux_interview_outreach_template_ok |
 | integrations/suvsign | [`integrations/suvsign/`](../integrations/suvsign/README.md) | documents (compart.), document_types | suvsign-webhook | emit_nammux_post_win_document (compart.) |
+| integrations/data-export | [`integrations/data-export/`](../integrations/data-export/README.md) | data_export_credentials; organization_integrations (compart., slug `data-export`); integration_audit_logs (compart.) | data-export, data-export-manage | — |
 | pipelines (transversal) | [`operations/README.md`](../operations/README.md) | integration_events, integration_jobs, integration_subscriptions, integration_inbound_*, integration_audit_logs, outbox_system_heartbeats, organization_integrations, admin_integrations | integration-worker, integration-inbound-dispatcher, outbox-health | fanout_event, publish_integration_event; RPCs rpc_claim_*, fn_outbox_*, fn_inbound_* |
 | observability | [`platform/observability/`](../platform/observability/README.md) (Kairos Mission Control é projeto à parte) | webhook_logs?, import_logs, kairos_* RPCs, user_sessions | health | — |
 

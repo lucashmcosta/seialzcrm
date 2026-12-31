@@ -26,6 +26,7 @@ import { KommoMigrationDialog } from './KommoMigrationDialog';
 import { MetaLeadAdsDialog } from '@/components/integrations/meta-lead-ads/MetaLeadAdsDialog';
 import { MetaCapiDialog } from '@/components/integrations/meta-capi/MetaCapiDialog';
 import { NammuxDialog } from '@/components/integrations/nammux/NammuxDialog';
+import { DataExportDialog } from '@/components/integrations/data-export/DataExportDialog';
 import { MetaWhatsAppCloudDialog } from '@/components/integrations/meta-whatsapp-cloud/MetaWhatsAppCloudDialog';
 import { EvolutionWhatsAppDialog } from '@/components/integrations/evolution-whatsapp/EvolutionWhatsAppDialog';
 import { EvolutionIntegrationCard } from '@/components/integrations/evolution-whatsapp/EvolutionIntegrationCard';
@@ -677,7 +678,7 @@ export function IntegrationsSettings() {
 
       </div>
 
-      {selectedIntegration && !['meta-lead-ads', 'meta-capi', 'nammux', 'meta-whatsapp-cloud', 'evolution-whatsapp', 'suvsign'].includes(selectedIntegration.slug) && (
+      {selectedIntegration && !['meta-lead-ads', 'meta-capi', 'nammux', 'meta-whatsapp-cloud', 'evolution-whatsapp', 'suvsign', 'data-export'].includes(selectedIntegration.slug) && (
         <IntegrationConnectDialog
           open={connectDialogOpen}
           onOpenChange={setConnectDialogOpen}
@@ -699,7 +700,7 @@ export function IntegrationsSettings() {
         />
       )}
 
-      {selectedIntegration && selectedOrgIntegration && !['meta-lead-ads', 'meta-capi', 'nammux', 'meta-whatsapp-cloud', 'evolution-whatsapp'].includes(selectedIntegration.slug) && (selectedIntegration.slug !== 'suvsign' || suvsignLegacyOpen) && (
+      {selectedIntegration && selectedOrgIntegration && !['meta-lead-ads', 'meta-capi', 'nammux', 'meta-whatsapp-cloud', 'evolution-whatsapp', 'data-export'].includes(selectedIntegration.slug) && (selectedIntegration.slug !== 'suvsign' || suvsignLegacyOpen) && (
         <IntegrationDetailDialog
           open={selectedIntegration.slug === 'suvsign' ? suvsignLegacyOpen : detailDialogOpen}
           onOpenChange={selectedIntegration.slug === 'suvsign' ? setSuvsignLegacyOpen : setDetailDialogOpen}
@@ -754,6 +755,18 @@ export function IntegrationsSettings() {
           }}
           integration={selectedIntegration}
           orgIntegration={selectedOrgIntegration}
+        />
+      )}
+
+      {selectedIntegration?.slug === 'data-export' && (
+        <DataExportDialog
+          open={detailDialogOpen || connectDialogOpen}
+          onOpenChange={(o) => {
+            if (!o) {
+              setDetailDialogOpen(false);
+              setConnectDialogOpen(false);
+            }
+          }}
         />
       )}
 
