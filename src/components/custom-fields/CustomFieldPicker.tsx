@@ -65,15 +65,18 @@ export function CustomFieldPicker({ value, onChange, modules = ['opportunities',
               return (
                 <div key={d.id} className="flex items-center gap-3 py-1">
                   <Checkbox id={`cf-${d.id}`} checked={!!p} disabled={disabled} onCheckedChange={(c) => toggle(d, c === true)} />
-                  <label htmlFor={`cf-${d.id}`} className="flex-1 text-sm">{d.label}</label>
+                  <label htmlFor={`cf-${d.id}`} className="min-w-0 flex-1 text-sm">{d.label}</label>
                   {p && (
-                    <Input
-                      aria-label={uiText('Nome com que o campo sai')}
-                      className="h-8 w-56 font-mono text-xs"
-                      value={p.chave}
-                      disabled={disabled}
-                      onChange={(e) => rename(d.id, e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40))}
-                    />
+                    // O Input já vem embrulhado num "w-full": sem a largura fixa aqui, ele espreme o nome do campo.
+                    <div className="w-56 shrink-0">
+                      <Input
+                        aria-label={uiText('Nome com que o campo sai')}
+                        className="h-8 font-mono text-xs"
+                        value={p.chave}
+                        disabled={disabled}
+                        onChange={(e) => rename(d.id, e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40))}
+                      />
+                    </div>
                   )}
                 </div>
               );
