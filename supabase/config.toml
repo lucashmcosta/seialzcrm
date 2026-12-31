@@ -310,3 +310,12 @@ verify_jwt = false
 # JWT validado em código (getUser) e permissão conferida no banco.
 [functions.nammux-notices-review]
 verify_jwt = false
+
+# Saída de dados (integração genérica, por organização).
+# data-export: chamada por sistema externo; chave da conexão + HMAC conferidos no código.
+[functions.data-export]
+verify_jwt = false
+
+# data-export-manage: JWT validado em código (getUser) e can_manage_integrations conferida no banco.
+[functions.data-export-manage]
+verify_jwt = false
